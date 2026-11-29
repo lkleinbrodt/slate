@@ -191,10 +191,12 @@ export function PlanTimeline({
   const [reach, setReach] = useState(0);
 
   // The visible stretch of day: from the hour now is in, to an hour past the last thing,
-  // and an hour past wherever a task is being dragged (so you can always go further)
+  // and an hour past wherever a task is being dragged (so you can always go further).
+  // Fixed blocks already under way (the work block, a long event) don't pull the start
+  // back; they're clipped to the top edge, so the sheet doesn't open hours in the past (#47).
   const everything = [...fixed, ...plan];
   const rangeStart =
-    Math.floor(Math.min(now, minRange?.start ?? DAY, ...everything.map((b) => b.start)) / 60) * 60;
+    Math.floor(Math.min(now, minRange?.start ?? DAY, ...plan.map((b) => b.start)) / 60) * 60;
   const lastEnd = Math.max(now + 60, minRange?.end ?? 0, reach, ...everything.map((b) => b.end));
   const rangeEnd = Math.min(DAY, Math.ceil(lastEnd / 60) * 60 + (minRange ? 0 : 60));
   const contentHeight = yOf(rangeEnd, rangeStart) + PAD;
@@ -657,7 +659,10 @@ function FixedView({
   onPress?: () => void;
 }) {
   const { colors } = useTheme();
-  const height = heightOf(block);
+  // Drawn from the top edge if it began before the visible range; the label keeps its real times
+  const top = Math.max(block.start, rangeStart);
+  const height = heightOf({ start: top, end: block.end });
+  if (block.end <= rangeStart) return null; // over before the visible range
   const roomy = height >= 40;
   const look =
     block.kind === "work" && block.free
@@ -676,7 +681,7 @@ function FixedView({
       style={[
         styles.block,
         look,
-        { top: yOf(block.start, rangeStart), left, width, height, paddingVertical: roomy ? 5 : 1 },
+        { top: yOf(top, rangeStart), left, width, height, paddingVertical: roomy ? 5 : 1 },
       ]}
     >
       {block.kind === "event" && (
