@@ -2,6 +2,7 @@ import * as repo from "@/lib/logic/repo";
 import { metHabitIds } from "@/lib/logic/habits";
 
 import { calculateBaseStreaks, displayStreak } from "@/lib/logic/streaks";
+import { isDueOn } from "@/lib/logic/habitDays";
 
 import { type Interval, type ScheduleSettings, freeGaps, taskInterval } from "@/lib/logic/schedule";
 
@@ -146,12 +147,15 @@ export async function buildDaySnapshot(date: string, shape?: DayShape): Promise<
       .flatMap((t) => (t.dueDate ? [{ title: t.title, dueDate: t.dueDate }] : [])),
     unplannedCount: unplanned.length,
     unplannedTitles: unplanned.slice(0, MAX_UNPLANNED_SHOWN).map((t) => t.title),
-    habits: activeHabits.map((h) => ({
-      title: h.title,
-      ...(h.kind === "avoid" && { avoid: true as const }),
-      doneToday: done.has(h.id),
-      streak: displayStreak(streaks[h.id] ?? 0, done.has(h.id)),
-    })),
+    // Only habits due today: the rest are optional bonus days, not part of the plan
+    habits: activeHabits
+      .filter((h) => isDueOn(h, date))
+      .map((h) => ({
+        title: h.title,
+        ...(h.kind === "avoid" && { avoid: true as const }),
+        doneToday: done.has(h.id),
+        streak: displayStreak(streaks[h.id], true, done.has(h.id)),
+      })),
     ...(shape ? { schedule: daySchedule(shape, todayTasks) } : {}),
   };
 }

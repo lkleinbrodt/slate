@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import { habitMet, metHabitIds } from "./habits";
 
 import { addDays } from "@/lib/logic/dates";
+import { isDueOn } from "@/lib/logic/habitDays";
 import type { Habit, HabitCompletion, Task } from "@/lib/logic/repo";
 
 // What the iOS widget reads from the shared App Group. The widget can't open
@@ -68,8 +69,11 @@ export function buildWidgetSnapshot(input: {
   const now = input.now ?? new Date();
   const nextDate = addDays(today, 1);
 
+  // Only habits due that day count (a bonus day isn't something left to do)
+  const dueToday = activeHabits.filter((h) => isDueOn(h, today));
+  const dueNext = activeHabits.filter((h) => isDueOn(h, nextDate));
   const doneHabitIds = metHabitIds(
-    activeHabits,
+    dueToday,
     todaysHabitCompletions.map((c) => c.habitId)
   );
   const pendingTodayTasks = todayTasks.filter((t) => t.status === "open");
@@ -91,9 +95,9 @@ export function buildWidgetSnapshot(input: {
     rolloverAt: rolloverAt.valueOf(),
     today: {
       date: today,
-      habitsTotal: activeHabits.length,
-      habitsDone: activeHabits.filter((h) => doneHabitIds.has(h.id)).length,
-      pendingHabits: activeHabits
+      habitsTotal: dueToday.length,
+      habitsDone: dueToday.filter((h) => doneHabitIds.has(h.id)).length,
+      pendingHabits: dueToday
         .filter((h) => !doneHabitIds.has(h.id))
         .slice(0, MAX_ITEMS)
         .map((h) => h.title),
@@ -103,10 +107,10 @@ export function buildWidgetSnapshot(input: {
     },
     next: {
       date: nextDate,
-      habitsTotal: activeHabits.length,
+      habitsTotal: dueNext.length,
       // Nothing tapped yet: habits to avoid start the day kept
-      habitsDone: activeHabits.filter((h) => habitMet(h, false)).length,
-      pendingHabits: activeHabits
+      habitsDone: dueNext.filter((h) => habitMet(h, false)).length,
+      pendingHabits: dueNext
         .filter((h) => !habitMet(h, false))
         .slice(0, MAX_ITEMS)
         .map((h) => h.title),

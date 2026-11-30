@@ -2,7 +2,7 @@ import * as repo from "@/lib/logic/repo";
 
 import { addDays } from "@/lib/logic/dates";
 import { firstOccurrence, parseRule } from "@/lib/logic/repeat";
-import { calculateBaseStreaks } from "@/lib/logic/streaks";
+import { type StreakState, calculateBaseStreaks } from "@/lib/logic/streaks";
 import type { HabitKind } from "@/lib/logic/habits";
 
 import { create } from "zustand";
@@ -22,8 +22,8 @@ interface AppState {
   todayTasks: Task[];
   activeHabits: Habit[];
   todaysHabitCompletions: HabitCompletion[];
-  // Consecutive completed days ending yesterday; add 1 if completed today
-  habitBaseStreaks: Record<string, number>;
+  // Streak state through yesterday; fold today in with displayStreak / streakHint
+  habitBaseStreaks: Record<string, StreakState>;
 
   // Data for "Slate" screen
   slateTasks: Task[];
@@ -43,7 +43,13 @@ interface AppState {
     // HH:mm on the do date; ignored without one
     startTime?: string;
   }) => Promise<Task>;
-  createHabit: (data: { title: string; notes?: string; kind?: HabitKind }) => Promise<void>;
+  // days: habitDays.serializeHabitDays (null = every day)
+  createHabit: (data: {
+    title: string;
+    notes?: string;
+    kind?: HabitKind;
+    days?: string | null;
+  }) => Promise<void>;
   // null clears a field; undefined leaves it unchanged
   updateTask: (
     id: string,
@@ -69,6 +75,7 @@ interface AppState {
       title?: string;
       notes?: string | null;
       kind?: HabitKind;
+      days?: string | null;
     }
   ) => Promise<void>;
   getTaskById: (id: string) => Task | undefined;
@@ -256,6 +263,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       await repo.undoHabitToday(id, get().getTodayDate());
     }
     await get().refreshData();
+    // Its kind and its days decide which days get reminders
     refreshHabitReminders();
   },
 

@@ -8,6 +8,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { addDays, fromLocalDate, toLocalDate } from "./dates";
 import { habitMet } from "./habits";
+import { isDueOn } from "./habitDays";
 
 import { db } from "@/lib/db/connection";
 import { randomUUID } from "expo-crypto";
@@ -25,9 +26,10 @@ function finalizeDay(tx: Tx, day: string) {
   console.log(`Finalizing history for day: ${day}`);
 
   // 1) HABIT HISTORY
-  // Active habits that existed on this day, plus any habit tapped that day
+  // Active habits that existed and were due on this day, plus any habit tapped that day
   // (covers habits deleted after being completed). `completed` is whether the day was
-  // a win: for a habit to avoid, that's not being tapped.
+  // a win: for a habit to avoid, that's not being tapped. A "do it" habit tapped on a
+  // day it wasn't due is a bonus day (due = 0); a habit to avoid has no bonus days.
   const allHabits = tx.select().from(habits).all();
   const completions = tx
     .select()
@@ -37,8 +39,8 @@ function finalizeDay(tx: Tx, day: string) {
   const completedIds = new Set(completions.map((c) => c.habitId));
   const habitsForDay = allHabits.filter(
     (h) =>
-      completedIds.has(h.id) ||
-      (h.isActive && toLocalDate(h.createdAt) <= day)
+      (completedIds.has(h.id) && (h.kind === "build" || isDueOn(h, day))) ||
+      (h.isActive && toLocalDate(h.createdAt) <= day && isDueOn(h, day))
   );
   for (const h of habitsForDay) {
     tx.insert(habitHistory)
@@ -47,6 +49,7 @@ function finalizeDay(tx: Tx, day: string) {
         date: day,
         habitId: h.id,
         completed: habitMet(h, completedIds.has(h.id)),
+        due: isDueOn(h, day),
       })
       .onConflictDoNothing()
       .run();

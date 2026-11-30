@@ -3,14 +3,17 @@ import { addDays } from "./dates";
 
 /**
  * How a repeating task recurs. Stored on the task as a short string
- * (`every:2`, `weekdays:2,4`, `monthday:30`) so it fits one column.
+ * (`every:2`, `weeks:2`, `weekdays:2,4`, `monthday:30`) so it fits one column.
  *
  * - every: N days after the day the task was finished (rhythm shifts if you rest)
+ * - weeks: every N weeks on the same weekday as the day it was meant for (a fixed
+ *   rhythm: finishing late doesn't shift it, and a missed turn is skipped)
  * - weekdays: fixed days of the week (0 = Sunday)
  * - monthday: fixed day of the month; short months use their last day
  */
 export type RepeatRule =
   | { type: "every"; days: number }
+  | { type: "weeks"; weeks: number }
   | { type: "weekdays"; days: number[] }
   | { type: "monthday"; day: number };
 
@@ -18,6 +21,8 @@ export function serializeRule(rule: RepeatRule): string {
   switch (rule.type) {
     case "every":
       return `every:${rule.days}`;
+    case "weeks":
+      return `weeks:${rule.weeks}`;
     case "weekdays":
       return `weekdays:${[...rule.days].sort((a, b) => a - b).join(",")}`;
     case "monthday":
@@ -32,6 +37,9 @@ export function parseRule(value: string | null | undefined): RepeatRule | null {
   if (nums.some((n) => !Number.isInteger(n))) return null;
   if (type === "every" && nums.length === 1 && nums[0] >= 1) {
     return { type, days: nums[0] };
+  }
+  if (type === "weeks" && nums.length === 1 && nums[0] >= 1) {
+    return { type, weeks: nums[0] };
   }
   if (type === "weekdays" && nums.every((n) => n >= 0 && n <= 6)) {
     return { type, days: [...new Set(nums)].sort((a, b) => a - b) };
@@ -57,6 +65,14 @@ export function nextOccurrence(
   switch (rule.type) {
     case "every":
       return addDays(completedOn, rule.days);
+    case "weeks": {
+      // From the day it was meant for, in whole steps, to the first one after both
+      // that day and the day it was finished
+      const step = rule.weeks * 7;
+      let next = addDays(intended ?? completedOn, step);
+      while (next <= after) next = addDays(next, step);
+      return next;
+    }
     case "weekdays": {
       const days = rule.days.length ? rule.days : [dayjs(after).day()];
       for (let i = 1; i <= 7; i++) {
@@ -75,7 +91,7 @@ export function nextOccurrence(
 
 /** The first day a new repeating task should show up: today if the rule fits today. */
 export function firstOccurrence(rule: RepeatRule, today: string): string {
-  if (rule.type === "every") return today;
+  if (rule.type === "every" || rule.type === "weeks") return today;
   return nextOccurrence(rule, addDays(today, -1));
 }
 
@@ -99,6 +115,9 @@ export function ruleLabel(rule: RepeatRule): string {
       if (rule.days === 2) return "Every other day";
       if (rule.days === 7) return "Every week";
       return `Every ${rule.days} days`;
+    case "weeks":
+      if (rule.weeks === 1) return "Every week";
+      return `Every ${rule.weeks} weeks`;
     case "weekdays": {
       const key = rule.days.join(",");
       if (key === "1,2,3,4,5") return "Weekdays";

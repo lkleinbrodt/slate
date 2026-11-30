@@ -47,16 +47,17 @@ faint paper grain (`components/ui/Screen`).
 | Table | Purpose |
 |---|---|
 | `tasks` | `status` open/done/archived (delete = archive). `scheduled_for` = do date, `due_date`, `completed_at` (UTC timestamp), `completed_date` (logical day, see below), `depends_on_task_id` (informational link only), `start_time` (HH:mm on the do date) / `duration_min` / `calendar_event_id` (time slots, below) |
-| `habits` | `is_active` (delete = deactivate), `kind` build/avoid (below) |
+| `habits` | `is_active` (delete = deactivate), `kind` build/avoid (below); `days`: weekdays it's due (`1,3,5`), null = every day |
 | `habit_completions` | one row per habit per day tapped (done, or for an avoid habit, slipped); the live state for today |
-| `habit_history` / `task_history` | per-day record written by rollover; what History reads for past days |
+| `habit_history` / `task_history` | per-day record written by rollover; what History reads for past days. `habit_history.due` = it was due that day (false = a bonus day) |
 | `app_settings` | key/value settings |
 
 `last_processed_date` (the last day rollover finalized) lives in `expo-sqlite/kv-store`.
 
 **Repeating tasks**: `tasks.repeat_rule`, a string parsed by `lib/logic/repeat.ts`:
 `every:N` (N days after the day it was *done*, so an extra rest day shifts the rhythm),
-`weekdays:2,4` (fixed days of the week, 0 = Sunday) or `monthday:30` (clamped to the last
+`weeks:N` (every N weeks from the day it was *meant for*, so the weekday stays put and a
+turn missed entirely is skipped), `weekdays:2,4` (fixed days of the week, 0 = Sunday) or `monthday:30` (clamped to the last
 day of short months). Set from the Repeat chip in the add/edit sheet. Completing one
 (`repo.completeTask`) spawns the next instance with `scheduled_for` and `due_date` set to
 the next occurrence and records it in `next_task_id`; undo deletes that spawn. Fixed-day
@@ -90,7 +91,8 @@ one. Tests run the same migrations against better-sqlite3.
   refreshes the app store.
 - **Rollover** (`processRollover`) walks each unprocessed day up to today. For each day,
   in a single synchronous transaction, it:
-  1. writes habit history (active habits that existed that day, plus any completed)
+  1. writes habit history (active habits that existed and were due that day, plus any
+     completed; a completed one that wasn't due is a bonus day, `due = 0`)
   2. writes task history (planned tasks, plus unplanned tasks completed that day)
   3. carries unfinished tasks to the next day
   4. on the final day only, pulls in open tasks due on or before it
@@ -105,12 +107,25 @@ one. Tests run the same migrations against better-sqlite3.
 - **Due dates**: tasks due on or before today join Today at rollover and on
   create/edit. Moving one out of Today sticks until the next morning.
 - **Past do dates** are clamped to today on create/edit; rollover never revisits past days.
-- **Streaks** = consecutive completed days in `habit_history` ending yesterday, +1
-  if completed today (today isn't in history until it rolls over).
+- **Habits on set days** (`lib/logic/habitDays.ts`): a habit is due on its `days`. On
+  other days Today lists it under "Not due today", where it can still be done as a
+  bonus day (a "do it" habit only: a habit to avoid simply isn't shown or recorded on a
+  day it isn't due). Only habits due that day count toward the Habits count, the header ring,
+  Perfect Day, the widget, reminders and voice planning. A habit's `days` only shape
+  days from then on: history keeps its own `due`.
+- **Streaks** (`lib/logic/streaks.ts`) walk `habit_history` forward to yesterday, then
+  fold today in (today isn't in history until it rolls over). A due day done or a bonus
+  day adds 1. A missed due day adds nothing and stays pending until the next due day; a
+  bonus day before then makes it up. One unmade miss is forgiven, two in a row (due days
+  only) end the streak ("never miss twice"). When the forgiven miss is used up, a due
+  habit's tile says "Don't miss today"; a habit not due today with a pending miss says
+  "Make up a missed day".
 - **Fixing a past day**: tapping a habit in History's day sheet (or "Yesterday" on
   Today's Habits header) flips it with `repo.setPastHabitDone`, which updates that
   day's `habit_history` row and keeps `habit_completions` in step; streaks and Perfect
-  Days follow. Tasks in that sheet stay read-only.
+  Days follow. Habits that weren't due that day show under the due ones and can be
+  logged as a bonus day (a new `due = 0` row; undoing it deletes the row). Tasks in that
+  sheet stay read-only.
 
 ## Time slots and the calendar
 
@@ -171,9 +186,10 @@ back to the Slate, editing the date, and rollover (carry-over and the due pull-i
 ## Notifications
 
 - "Plan your day" and "Night review": `DAILY` triggers with static text.
-- Habit reminders: one-shot `DATE` triggers for the next 7 days (iOS caps pending
-  notifications at 64), every N hours inside the configured window. Today's reminders
-  are skipped once all habits are done.
+- Habit reminders: one-shot `DATE` triggers as many days ahead as fit under the cap
+  (iOS caps pending notifications at 64), every N hours inside the configured window.
+  Days with no habit due get none, and today's are skipped once every habit due today
+  is done.
 - Rescheduled on launch, foreground, settings changes, and when a habit is
   toggled, created or deleted. Reschedules run one at a time (each cancels and
   re-adds over many awaits, so overlapping runs could leave stale reminders).

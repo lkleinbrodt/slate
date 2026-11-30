@@ -34,6 +34,8 @@ export const habits = sqliteTable("habits", {
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   // build: tap when done. avoid: a win unless tapped to say you slipped (lib/logic/habits.ts)
   kind: text("kind", { enum: ["build", "avoid"] }).notNull().default("build"),
+  // Days of the week it's due, "1,3,5" (0 = Sunday); null = every day (lib/logic/habitDays.ts)
+  days: text("days"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
@@ -50,6 +52,8 @@ export const habitHistory = sqliteTable("habit_history", {
   date: text("date").notNull(),
   habitId: text("habit_id").notNull(),
   completed: integer("completed", { mode: "boolean" }).notNull(),
+  // Was it due that day? false = a bonus day (done on a day it wasn't due)
+  due: integer("due", { mode: "boolean" }).notNull().default(true),
 });
 
 export const taskHistory = sqliteTable("task_history", {

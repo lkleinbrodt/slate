@@ -22,10 +22,12 @@ A personal, local-first iOS to-do + habit app (Expo / React Native, SQLite on de
   as events in a "Slate" calendar, with an alert when it's time to start; moving or
   deleting one in Calendar updates the task. Each of your calendars can be Busy (blocks
   time), Just to see (shown dashed, Slate plans over it) or Hidden, in Settings → Schedule.
-- **Habits** – things to do every day. They always appear in Today and track streaks.
-  A **Perfect Day** is one where every habit was completed. A habit is either one to
-  **do** (tap it when done) or one to **avoid** ("no carbs"): that counts as kept each
-  day unless you tap it to say you slipped.
+- **Habits** – things you keep doing, every day or on set days (gym Mon/Wed/Fri). They
+  appear in Today on the days they're due; on other days you can still log one as a
+  bonus day. Streaks forgive one missed due day but not two in a row, and a bonus day
+  can make up a miss. A **Perfect Day** is one where every habit due that day was
+  completed. A habit is either one to **do** (tap it when done) or one to **avoid**
+  ("no carbs"): that counts as kept each day unless you tap it to say you slipped.
 - **History** – calendar of past days (habits/tasks completed, perfect days) and streaks.
 - **Widget** – Home Screen (medium) and Lock Screen (ring, rectangle, inline) widget
   showing what's left today. Display only; tapping it opens the app, and its "+"

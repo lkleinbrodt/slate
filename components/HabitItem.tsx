@@ -28,6 +28,7 @@ export const HabitItem: React.FC<HabitItemProps> = ({
   habit,
   isCompleted,
   streak,
+  hint,
   onToggle,
   isReadOnly = false,
 }) => {
@@ -149,6 +150,11 @@ export const HabitItem: React.FC<HabitItemProps> = ({
           {streakText}
         </ThemedText>
       </View>
+      {hint && !isCompleted && (
+        <ThemedText type="caption" style={{ color: colors.streak, marginTop: -6 }} numberOfLines={1}>
+          {hint}
+        </ThemedText>
+      )}
     </AnimatedPressable>
   );
 };

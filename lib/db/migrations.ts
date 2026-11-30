@@ -150,6 +150,17 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE habits ADD COLUMN kind TEXT NOT NULL DEFAULT 'build';  -- build | avoid
     `,
   },
+  {
+    // Habits on set days (lib/logic/habitDays.ts). habits.days lists the weekdays a
+    // habit is due ("1,2,3,4"); null keeps it daily. habit_history.due records whether
+    // that day was a due day, so changing a habit's days never rewrites its past; every
+    // habit was daily until now, so existing rows are due.
+    version: 7,
+    sql: `
+      ALTER TABLE habits ADD COLUMN days TEXT;
+      ALTER TABLE habit_history ADD COLUMN due INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

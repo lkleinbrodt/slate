@@ -129,10 +129,11 @@ async function testBaseStreaks() {
     [steady.id, broken.id, fresh.id],
     today
   );
+  // One miss is forgiven: "broken" keeps its 1, with yesterday's miss still pending
   assert.deepStrictEqual(streaks, {
-    [steady.id]: 3,
-    [broken.id]: 0,
-    [fresh.id]: 0,
+    [steady.id]: { streak: 3, misses: 0, pending: false },
+    [broken.id]: { streak: 1, misses: 0, pending: true },
+    [fresh.id]: { streak: 0, misses: 0, pending: false },
   });
 }
 
@@ -143,10 +144,11 @@ async function testFixingYesterdayRestoresStreak() {
   await insertHabitHistory(habit.id, "2024-07-08", true);
   // Forgot to check it off yesterday: rollover wrote it as missed
   await insertHabitHistory(habit.id, "2024-07-09", false);
-  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 0);
+  const streak = async () => (await calculateBaseStreaks([habit.id], today))[habit.id].streak;
+  assert.strictEqual(await streak(), 1, "the miss doesn't add");
 
   await repo.setPastHabitDone(habit.id, "2024-07-09", true);
-  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 2);
+  assert.strictEqual(await streak(), 2);
   const snap = await repo.getDaySnapshot("2024-07-09", today);
   assert.deepStrictEqual(snap.habits.map((h) => h.isCompleted), [true]);
   assert.strictEqual(snap.isPerfectDay, true);
@@ -157,7 +159,7 @@ async function testFixingYesterdayRestoresStreak() {
 
   // And it can be undone
   await repo.setPastHabitDone(habit.id, "2024-07-09", false);
-  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 0);
+  assert.strictEqual(await streak(), 1);
   assert.strictEqual((await repo.getHabitCompletionsForDate("2024-07-09")).length, 0);
 }
 
