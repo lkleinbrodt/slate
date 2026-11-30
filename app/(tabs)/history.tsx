@@ -1,5 +1,3 @@
-import * as repo from "@/lib/logic/repo";
-
 import { ScrollView, StyleSheet, View } from "react-native";
 import React, { useCallback } from "react";
 
@@ -12,7 +10,6 @@ import { useFocusEffect } from "expo-router";
 import { useHistoryStore } from "@/lib/stores/historyStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTabBarSpace } from "@/components/TabBar";
-import { useTimeStore } from "@/lib/stores/timeStore";
 
 export default function HistoryScreen() {
   const { hasLoaded, loadInitialData } = useHistoryStore();
@@ -26,16 +23,8 @@ export default function HistoryScreen() {
     }, [loadInitialData])
   );
 
-  // Handle day selection by showing ActionSheet with day details
-  const handleDayPress = async (date: string) => {
-    try {
-      const today = useTimeStore.getState().getCurrentDate();
-      const snapshot = await repo.getDaySnapshot(date, today);
-
-      SheetManager.show("day-details-sheet", { payload: { snapshot } });
-    } catch (error) {
-      console.error("Failed to fetch day data:", error);
-    }
+  const handleDayPress = (date: string) => {
+    SheetManager.show("day-details-sheet", { payload: { date } });
   };
 
   if (!hasLoaded) {

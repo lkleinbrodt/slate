@@ -226,6 +226,34 @@ export const undoHabitToday = (habitId: string, date: string) =>
       )
     );
 
+/**
+ * Fix a habit on a day that has already rolled over (e.g. forgot to check it off
+ * yesterday). History is what History and streaks read for past days; the
+ * completion row is kept in step so the two never disagree.
+ */
+export const setPastHabitDone = (habitId: string, date: string, done: boolean) =>
+  db.transaction((tx) => {
+    tx.insert(habitHistory)
+      .values({ id: randomUUID(), date, habitId, completed: done })
+      .onConflictDoUpdate({
+        target: [habitHistory.date, habitHistory.habitId],
+        set: { completed: done },
+      })
+      .run();
+    if (done) {
+      tx.insert(habitCompletions)
+        .values({ id: randomUUID(), habitId, date, completedAt: nowISO() })
+        .onConflictDoNothing()
+        .run();
+    } else {
+      tx.delete(habitCompletions)
+        .where(
+          and(eq(habitCompletions.habitId, habitId), eq(habitCompletions.date, date))
+        )
+        .run();
+    }
+  });
+
 // Soft delete/deactivate for habits
 export const deleteHabit = (id: string) => updateHabit(id, { isActive: false });
 

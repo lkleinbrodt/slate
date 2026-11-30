@@ -1,7 +1,5 @@
 import { SheetDefinition, registerSheet } from "react-native-actions-sheet";
 
-import type { DaySnapshot } from "./lib/logic/repo";
-
 import AddEditModal from "./components/AddEditModal";
 import DatePickerActionSheet from "./components/DatePickerModal";
 import DependencyPickerModal from "./components/DependencyPickerModal";
@@ -46,9 +44,7 @@ declare module "react-native-actions-sheet" {
         selectedDependencyId?: string | null;
       };
     }>;
-    "day-details-sheet": SheetDefinition<{
-      payload: { snapshot: DaySnapshot };
-    }>;
+    "day-details-sheet": SheetDefinition<{ payload: { date: string } }>;
     "voice-start": SheetDefinition;
     "voice-review": SheetDefinition;
     "schedule-sheet": SheetDefinition<{ payload: { taskId: string } }>;

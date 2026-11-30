@@ -3,6 +3,7 @@ import * as repo from "@/lib/logic/repo";
 import { addDays } from "@/lib/logic/dates";
 import { calculateBaseStreaks, displayStreak } from "@/lib/logic/streaks";
 import { create } from "zustand";
+import { useAppStore } from "./appStore";
 import { useTimeStore } from "./timeStore";
 
 interface HistoryState {
@@ -26,6 +27,8 @@ interface HistoryState {
   // Actions
   loadInitialData: () => Promise<void>;
   loadCalendarData: (month: string) => Promise<void>;
+  /** Check a habit off (or undo it) on any day up to today, then refresh. */
+  setHabitDone: (habitId: string, date: string, done: boolean) => Promise<void>;
 }
 
 export const useHistoryStore = create<HistoryState>((set, get) => ({
@@ -189,5 +192,20 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     } catch (error) {
       console.error("Failed to load calendar data:", error);
     }
+  },
+
+  setHabitDone: async (habitId, date, done) => {
+    const today = useTimeStore.getState().getCurrentDate();
+    const app = useAppStore.getState();
+    if (date >= today) {
+      // Today is live data: go through the Today toggle (reminders, optimistic UI)
+      const doneNow = app.todaysHabitCompletions.some((c) => c.habitId === habitId);
+      if (doneNow !== done) app.toggleHabit(habitId);
+    } else {
+      await repo.setPastHabitDone(habitId, date, done);
+      // Streaks on Today count back from yesterday
+      await app.refreshData();
+    }
+    await Promise.all([get().loadInitialData(), get().loadCalendarData(date.slice(0, 7))]);
   },
 }));
