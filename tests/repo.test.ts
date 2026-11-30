@@ -22,6 +22,7 @@ export async function run() {
   await testHistoryRangesAreInclusive();
   await testPastDaySnapshotReadsBooleans();
   await testBaseStreaks();
+  await testFixingYesterdayRestoresStreak();
   await testMigrationBackfillsCompletedDate();
   await testVoiceSessionRoundTripsJSON();
   await testUnfinishedVoiceSessionIsNewestOpen();
@@ -132,6 +133,31 @@ async function testBaseStreaks() {
     [broken.id]: 0,
     [fresh.id]: 0,
   });
+}
+
+async function testFixingYesterdayRestoresStreak() {
+  resetDatabase();
+  const today = "2024-07-10";
+  const habit = await insertHabit();
+  await insertHabitHistory(habit.id, "2024-07-08", true);
+  // Forgot to check it off yesterday: rollover wrote it as missed
+  await insertHabitHistory(habit.id, "2024-07-09", false);
+  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 0);
+
+  await repo.setPastHabitDone(habit.id, "2024-07-09", true);
+  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 2);
+  const snap = await repo.getDaySnapshot("2024-07-09", today);
+  assert.deepStrictEqual(snap.habits.map((h) => h.isCompleted), [true]);
+  assert.strictEqual(snap.isPerfectDay, true);
+  assert.strictEqual((await repo.getHabitCompletionsForDate("2024-07-09")).length, 1);
+  // Doing it twice is harmless
+  await repo.setPastHabitDone(habit.id, "2024-07-09", true);
+  assert.strictEqual((await repo.getDaySnapshot("2024-07-09", today)).habits.length, 1);
+
+  // And it can be undone
+  await repo.setPastHabitDone(habit.id, "2024-07-09", false);
+  assert.strictEqual((await calculateBaseStreaks([habit.id], today))[habit.id], 0);
+  assert.strictEqual((await repo.getHabitCompletionsForDate("2024-07-09")).length, 0);
 }
 
 async function testMigrationBackfillsCompletedDate() {

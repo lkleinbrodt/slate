@@ -100,6 +100,10 @@ one. Tests run the same migrations against better-sqlite3.
 - **Past do dates** are clamped to today on create/edit; rollover never revisits past days.
 - **Streaks** = consecutive completed days in `habit_history` ending yesterday, +1
   if completed today (today isn't in history until it rolls over).
+- **Fixing a past day**: tapping a habit in History's day sheet (or "Yesterday" on
+  Today's Habits header) flips it with `repo.setPastHabitDone`, which updates that
+  day's `habit_history` row and keeps `habit_completions` in step; streaks and Perfect
+  Days follow. Tasks in that sheet stay read-only.
 
 ## Time slots and the calendar
 

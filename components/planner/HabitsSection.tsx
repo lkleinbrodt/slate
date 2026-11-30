@@ -9,6 +9,9 @@ import React from "react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SheetManager } from "react-native-actions-sheet";
 import { ThemedText } from "@/components/themed-text";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { addDays } from "@/lib/logic/dates";
+import { useTimeStore } from "@/lib/stores/timeStore";
 import type { Habit } from "@/components/types";
 
 interface HabitsSectionProps {
@@ -36,6 +39,24 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
       <SectionHeader
         title="Habits"
         detail={habits.length ? `${completedIds.size} of ${habits.length}` : undefined}
+        accessory={
+          habits.length > 0 && (
+            // Forgot to check one off yesterday? Fix it from the day's sheet
+            <PressableScale
+              hitSlop={8}
+              onPress={() =>
+                SheetManager.show("day-details-sheet", {
+                  payload: { date: addDays(useTimeStore.getState().getCurrentDate(), -1) },
+                })
+              }
+              accessibilityLabel="Fix yesterday's habits"
+            >
+              <ThemedText type="captionMedium" tone="primary">
+                Yesterday
+              </ThemedText>
+            </PressableScale>
+          )
+        }
       />
 
       {habits.length === 0 ? (

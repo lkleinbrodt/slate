@@ -4,7 +4,11 @@ import { Sheet, SheetHeader } from "@/components/ui/Sheet";
 import { Icon } from "@/components/ui/Icon";
 import { Illustration } from "@/components/ui/Illustration";
 import { Radius } from "@/constants/theme";
-import React from "react";
+import React, { useEffect, useState } from "react";
+import * as repo from "@/lib/logic/repo";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { useHistoryStore } from "@/lib/stores/historyStore";
+import { useTimeStore } from "@/lib/stores/timeStore";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SheetProps } from "react-native-actions-sheet";
 import { ThemedText } from "@/components/themed-text";
@@ -13,35 +17,65 @@ import { useTheme } from "@/hooks/use-theme";
 
 type DayDetailsModalProps = SheetProps<"day-details-sheet">;
 
+type Item = { id: string; title: string; done: boolean };
+
 export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   sheetId,
   payload,
 }) => {
   const { colors } = useTheme();
-  const snapshot = payload?.snapshot;
+  const date = payload?.date;
+  const setHabitDone = useHistoryStore((s) => s.setHabitDone);
+  const [habits, setHabits] = useState<Item[] | null>(null);
+  const [tasks, setTasks] = useState<Item[]>([]);
 
-  if (!snapshot) return null;
+  useEffect(() => {
+    if (!date) return;
+    let cancelled = false;
+    const today = useTimeStore.getState().getCurrentDate();
+    repo
+      .getDaySnapshot(date, today)
+      .then((snap) => {
+        if (cancelled) return;
+        setHabits(
+          snap.habits.map((h) => ({ id: h.habit.id, title: h.habit.title, done: h.isCompleted }))
+        );
+        setTasks(
+          snap.tasks.map((t) => ({ id: t.task.id, title: t.task.title, done: t.isCompleted }))
+        );
+      })
+      .catch((err) => console.error("Failed to load day", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [date]);
 
-  const habits = snapshot.habits.map((h) => ({
-    id: h.habit.id,
-    title: h.habit.title,
-    done: h.isCompleted,
-  }));
-  const tasks = snapshot.tasks.map((t) => ({
-    id: t.task.id,
-    title: t.task.title,
-    done: t.isCompleted,
-  }));
-  const habitsDone = habits.filter((h) => h.done).length;
+  if (!date) return null;
+
+  // Optimistic: flip the row now, put it back if saving fails
+  const toggleHabit = (id: string) => {
+    const before = habits;
+    const target = habits?.find((h) => h.id === id);
+    if (!before || !target) return;
+    setHabits(before.map((h) => (h.id === id ? { ...h, done: !h.done } : h)));
+    setHabitDone(id, date, !target.done).catch((err) => {
+      console.error("Habit fix failed", err);
+      setHabits(before);
+    });
+  };
+
+  const habitList = habits ?? [];
+  const habitsDone = habitList.filter((h) => h.done).length;
   const tasksDone = tasks.filter((t) => t.done).length;
-  const day = fromLocalDate(snapshot.date);
+  const isPerfectDay = habitList.length > 0 && habitsDone === habitList.length;
+  const day = fromLocalDate(date);
 
   return (
     <Sheet id={sheetId}>
       <SheetHeader sheetId={sheetId} eyebrow={day.format("dddd")} title={day.format("MMMM D")} />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {snapshot.isPerfectDay && (
+        {isPerfectDay && (
           <View style={[styles.perfect, { backgroundColor: colors.habitSoft }]}>
             <Illustration name="sunrise" size={44} />
             <View style={styles.flex}>
@@ -58,14 +92,29 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
         <View>
           <SectionHeader
             title="Habits"
-            detail={habits.length ? `${habitsDone} of ${habits.length}` : undefined}
+            detail={habitList.length ? `${habitsDone} of ${habitList.length}` : undefined}
           />
-          {habits.length === 0 ? (
+          {habits === null ? null : habitList.length === 0 ? (
             <ThemedText type="callout" tone="textTertiary" style={styles.none}>
               No habits that day.
             </ThemedText>
           ) : (
-            habits.map((h) => <Row key={h.id} title={h.title} done={h.done} color={colors.habit} />)
+            <>
+              {habitList.map((h) => (
+                <PressableScale
+                  key={h.id}
+                  haptics="light"
+                  onPress={() => toggleHabit(h.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: h.done }}
+                >
+                  <Row title={h.title} done={h.done} color={colors.habit} />
+                </PressableScale>
+              ))}
+              <ThemedText type="caption" tone="textTertiary" style={styles.hint}>
+                Tap a habit to fix this day.
+              </ThemedText>
+            </>
           )}
         </View>
 
@@ -144,4 +193,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   none: { paddingHorizontal: 4 },
+  hint: { paddingHorizontal: 4, paddingTop: 4 },
 });
