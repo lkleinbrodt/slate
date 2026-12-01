@@ -15,6 +15,7 @@ export async function run() {
   await testTodayCounts();
   await testDueTasksFirst();
   await testNextDayProjection();
+  await testAvoidHabitsCountAsDone();
   testRolloverAtUsesDayStart();
 }
 
@@ -85,6 +86,26 @@ async function testDueTasksFirst() {
       ["Plain", false],
     ]
   );
+}
+
+async function testAvoidHabitsCountAsDone() {
+  await setUp();
+  await insertHabit({ title: "No carbs", kind: "avoid" });
+  const sweets = await insertHabit({ title: "No sweets", kind: "avoid" });
+  await insertHabit({ title: "Read" });
+  await db.insert(habitCompletions).values({
+    id: "slip",
+    habitId: sweets.id,
+    date: TODAY,
+    completedAt: "2024-08-10T15:00:00.000Z",
+  });
+
+  const { today, next } = await snapshotFromStore();
+  assert.strictEqual(today.habitsDone, 1);
+  assert.deepStrictEqual(today.pendingHabits.sort(), ["No sweets", "Read"]);
+  // A new day: nothing tapped, so both habits to avoid start kept
+  assert.strictEqual(next.habitsDone, 2);
+  assert.deepStrictEqual(next.pendingHabits, ["Read"]);
 }
 
 async function testNextDayProjection() {

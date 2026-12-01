@@ -47,8 +47,8 @@ faint paper grain (`components/ui/Screen`).
 | Table | Purpose |
 |---|---|
 | `tasks` | `status` open/done/archived (delete = archive). `scheduled_for` = do date, `due_date`, `completed_at` (UTC timestamp), `completed_date` (logical day, see below), `depends_on_task_id` (informational link only), `start_time` (HH:mm on the do date) / `duration_min` / `calendar_event_id` (time slots, below) |
-| `habits` | `is_active` (delete = deactivate) |
-| `habit_completions` | one row per habit per day completed; the live state for today |
+| `habits` | `is_active` (delete = deactivate), `kind` build/avoid (below) |
+| `habit_completions` | one row per habit per day tapped (done, or for an avoid habit, slipped); the live state for today |
 | `habit_history` / `task_history` | per-day record written by rollover; what History reads for past days |
 | `app_settings` | key/value settings |
 
@@ -66,6 +66,13 @@ it as "Overdue"; the next one is only created once it's done, so misses never pi
 Deleting an open instance ends the series. The Slate tab's collapsed "Recurring tasks"
 section (`components/planner/RecurringSection.tsx`) lists each series by its one open
 instance; tap one to edit the rule or delete it.
+
+**Habits to avoid**: `habits.kind = 'avoid'` (e.g. "no carbs") flips what a tap means:
+the day is a win unless it's tapped. `lib/logic/habits.ts` (`habitMet`, `metHabitIds`)
+turns taps into wins, and everything that counts habits goes through it (Today, Perfect
+Day, rollover, widget, reminders, voice, fixing a past day). `habit_history.completed`
+and streaks mean "a win" for both kinds, so they need no special case. Switching a
+habit's kind clears today's tap, since it would now mean the opposite.
 
 ### Migrations
 

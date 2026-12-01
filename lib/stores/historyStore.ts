@@ -3,6 +3,7 @@ import * as repo from "@/lib/logic/repo";
 import { addDays } from "@/lib/logic/dates";
 import { calculateBaseStreaks, displayStreak } from "@/lib/logic/streaks";
 import { create } from "zustand";
+import { habitMet } from "@/lib/logic/habits";
 import { useAppStore } from "./appStore";
 import { useTimeStore } from "./timeStore";
 
@@ -199,8 +200,9 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     const app = useAppStore.getState();
     if (date >= today) {
       // Today is live data: go through the Today toggle (reminders, optimistic UI)
-      const doneNow = app.todaysHabitCompletions.some((c) => c.habitId === habitId);
-      if (doneNow !== done) app.toggleHabit(habitId);
+      const habit = app.activeHabits.find((h) => h.id === habitId);
+      const tapped = app.todaysHabitCompletions.some((c) => c.habitId === habitId);
+      if (habit && habitMet(habit, tapped) !== done) app.toggleHabit(habitId);
     } else {
       await repo.setPastHabitDone(habitId, date, done);
       // Streaks on Today count back from yesterday

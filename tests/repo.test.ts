@@ -23,6 +23,7 @@ export async function run() {
   await testPastDaySnapshotReadsBooleans();
   await testBaseStreaks();
   await testFixingYesterdayRestoresStreak();
+  await testAvoidHabits();
   await testMigrationBackfillsCompletedDate();
   await testVoiceSessionRoundTripsJSON();
   await testUnfinishedVoiceSessionIsNewestOpen();
@@ -160,6 +161,35 @@ async function testFixingYesterdayRestoresStreak() {
   assert.strictEqual((await repo.getHabitCompletionsForDate("2024-07-09")).length, 0);
 }
 
+async function testAvoidHabits() {
+  resetDatabase();
+  const today = "2024-07-10";
+  const yesterday = "2024-07-09";
+  const noCarbs = await insertHabit({ kind: "avoid" });
+  const read = await insertHabit();
+  await completeHabitOn(read.id, today);
+
+  // Today: untouched = kept, so with Read done it's a perfect day
+  let snap = await repo.getDaySnapshot(today, today);
+  const met = (s: repo.DaySnapshot, id: string) => s.habits.find((h) => h.habit.id === id)!.isCompleted;
+  assert.strictEqual(met(snap, noCarbs.id), true);
+  assert.strictEqual(snap.isPerfectDay, true);
+  // Tapping it = a slip
+  await repo.completeHabitToday(noCarbs.id, today);
+  snap = await repo.getDaySnapshot(today, today);
+  assert.strictEqual(met(snap, noCarbs.id), false);
+  assert.strictEqual(snap.isPerfectDay, false);
+
+  // Fixing a past day speaks in wins: "not a win" records the slip, "a win" removes it
+  await insertHabitHistory(noCarbs.id, yesterday, true);
+  await repo.setPastHabitDone(noCarbs.id, yesterday, false);
+  assert.strictEqual((await repo.getHabitCompletionsForDate(yesterday)).length, 1);
+  assert.strictEqual(met(await repo.getDaySnapshot(yesterday, today), noCarbs.id), false);
+  await repo.setPastHabitDone(noCarbs.id, yesterday, true);
+  assert.strictEqual((await repo.getHabitCompletionsForDate(yesterday)).length, 0);
+  assert.strictEqual(met(await repo.getDaySnapshot(yesterday, today), noCarbs.id), true);
+}
+
 async function testMigrationBackfillsCompletedDate() {
   // Simulate an install created before migration tracking (user_version 0)
   const legacy = new Database(":memory:");
@@ -169,6 +199,7 @@ async function testMigrationBackfillsCompletedDate() {
     VALUES
       ('planned', 'a', '2024-07-01', '2024-07-02T03:00:00.000Z', 'x', 'x', 'done'),
       ('open', 'b', '2024-07-01', NULL, 'x', 'x', 'open');
+    INSERT INTO habits (id, title, created_at, updated_at) VALUES ('h', 'Read', 'x', 'x');
   `);
 
   applyMigrations(legacy);
@@ -180,6 +211,11 @@ async function testMigrationBackfillsCompletedDate() {
     { id: "open", completed_date: null },
     { id: "planned", completed_date: "2024-07-01" },
   ]);
+  // Habits from before avoid-habits existed are the "do it" kind
+  assert.strictEqual(
+    (legacy.prepare("SELECT kind FROM habits").get() as { kind: string }).kind,
+    "build"
+  );
   assert.strictEqual(
     legacy.pragma("user_version", { simple: true }),
     MIGRATIONS[MIGRATIONS.length - 1].version

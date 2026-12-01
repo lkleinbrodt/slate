@@ -7,6 +7,7 @@ import {
 } from "@/lib/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { addDays, fromLocalDate, toLocalDate } from "./dates";
+import { habitMet } from "./habits";
 
 import { db } from "@/lib/db/connection";
 import { randomUUID } from "expo-crypto";
@@ -24,8 +25,9 @@ function finalizeDay(tx: Tx, day: string) {
   console.log(`Finalizing history for day: ${day}`);
 
   // 1) HABIT HISTORY
-  // Active habits that existed on this day, plus any habit completed that day
-  // (covers habits deleted after being completed).
+  // Active habits that existed on this day, plus any habit tapped that day
+  // (covers habits deleted after being completed). `completed` is whether the day was
+  // a win: for a habit to avoid, that's not being tapped.
   const allHabits = tx.select().from(habits).all();
   const completions = tx
     .select()
@@ -44,7 +46,7 @@ function finalizeDay(tx: Tx, day: string) {
         id: randomUUID(),
         date: day,
         habitId: h.id,
-        completed: completedIds.has(h.id),
+        completed: habitMet(h, completedIds.has(h.id)),
       })
       .onConflictDoNothing()
       .run();

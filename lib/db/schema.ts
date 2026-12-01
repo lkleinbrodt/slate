@@ -32,6 +32,8 @@ export const habits = sqliteTable("habits", {
   title: text("title").notNull(),
   notes: text("notes"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  // build: tap when done. avoid: a win unless tapped to say you slipped (lib/logic/habits.ts)
+  kind: text("kind", { enum: ["build", "avoid"] }).notNull().default("build"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });

@@ -1,4 +1,5 @@
 import * as repo from "@/lib/logic/repo";
+import { metHabitIds } from "@/lib/logic/habits";
 
 import { calculateBaseStreaks, displayStreak } from "@/lib/logic/streaks";
 
@@ -63,6 +64,8 @@ export interface PlanOverdue {
 
 export interface PlanHabit {
   title: string;
+  /** Something to stay away from: doneToday = no slip so far. */
+  avoid?: true;
   doneToday: boolean;
   /** Days in a row, counting today if it's done. */
   streak: number;
@@ -129,7 +132,7 @@ export async function buildDaySnapshot(date: string, shape?: DayShape): Promise<
     startTime: t.startTime,
     durationMin: t.durationMin,
   });
-  const done = new Set(completions.map((c) => c.habitId));
+  const done = metHabitIds(activeHabits, completions.map((c) => c.habitId));
 
   return {
     date,
@@ -145,6 +148,7 @@ export async function buildDaySnapshot(date: string, shape?: DayShape): Promise<
     unplannedTitles: unplanned.slice(0, MAX_UNPLANNED_SHOWN).map((t) => t.title),
     habits: activeHabits.map((h) => ({
       title: h.title,
+      ...(h.kind === "avoid" && { avoid: true as const }),
       doneToday: done.has(h.id),
       streak: displayStreak(streaks[h.id] ?? 0, done.has(h.id)),
     })),

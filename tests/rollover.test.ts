@@ -15,6 +15,7 @@ export async function run() {
   await testCompletedTaskUsesLogicalCompletionDay();
   await testDeletedOpenTaskNotInHistory();
   await testHabitHistoryOnlyForHabitsThatExisted();
+  await testAvoidHabitIsAWinUnlessTapped();
   await testDueTasksPulledIntoNewDay();
   await testClockGoingBackwardsKeepsTasksInToday();
 }
@@ -158,6 +159,23 @@ async function testHabitHistoryOnlyForHabitsThatExisted() {
     false,
     "habits created after the day shouldn't count as missed"
   );
+}
+
+async function testAvoidHabitIsAWinUnlessTapped() {
+  reset();
+
+  const day = "2024-05-01";
+  const kept = await insertHabit({ kind: "avoid", createdAt: "2024-04-01T12:00:00.000Z" });
+  const slipped = await insertHabit({ kind: "avoid", createdAt: "2024-04-01T12:00:00.000Z" });
+  await completeHabitOn(slipped.id, day); // the tap = "I slipped"
+
+  await storage.setItem("last_processed_date", day);
+  await processRollover(addDays(day, 1));
+
+  const rows = await db.select().from(habitHistory).where(eq(habitHistory.date, day));
+  const byHabit = new Map(rows.map((r) => [r.habitId, r.completed]));
+  assert.strictEqual(byHabit.get(kept.id), true, "untouched avoid habit = a win");
+  assert.strictEqual(byHabit.get(slipped.id), false, "tapped avoid habit = a slip");
 }
 
 async function testDueTasksPulledIntoNewDay() {
