@@ -78,6 +78,8 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   const tasksDone = tasks.filter((t) => t.done).length;
   const isPerfectDay = habitList.length > 0 && habitsDone === habitList.length;
   const day = fromLocalDate(date);
+  // Today isn't over yet, so nothing is "Missed" until it is
+  const missLabel = date >= useTimeStore.getState().getCurrentDate() ? "Not yet" : "Missed";
 
   return (
     <Sheet id={sheetId}>
@@ -126,7 +128,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     title={h.title}
                     done={h.done}
                     color={colors.habit}
-                    missLabel={h.avoid ? "Slipped" : undefined}
+                    missLabel={h.avoid ? "Slipped" : missLabel}
                     bonus={h.due === false}
                   />
                 </PressableScale>
@@ -148,7 +150,15 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
               Nothing planned.
             </ThemedText>
           ) : (
-            tasks.map((t) => <Row key={t.id} title={t.title} done={t.done} color={colors.primary} />)
+            tasks.map((t) => (
+              <Row
+                key={t.id}
+                title={t.title}
+                done={t.done}
+                color={colors.primary}
+                missLabel={missLabel}
+              />
+            ))
           )}
         </View>
       </ScrollView>
@@ -167,7 +177,7 @@ function Row({
   title: string;
   done: boolean;
   color: string;
-  /** Shown when not done: a habit to avoid was "Slipped", not missed */
+  /** Shown when not done: "Not yet" today, and a habit to avoid "Slipped" */
   missLabel?: string;
   bonus?: boolean;
 }) {
