@@ -12,7 +12,8 @@ import { and, count, desc, eq, gte, lte, notInArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/connection";
 import { nextOccurrence, parseRule } from "@/lib/logic/repeat";
 import { type HabitKind, metHabitIds, tappedFor } from "@/lib/logic/habits";
-import { nowISO } from "@/lib/logic/dates";
+import { isDueOn } from "@/lib/logic/habitDays";
+import { nowISO, toLocalDate } from "@/lib/logic/dates";
 import { randomUUID } from "expo-crypto";
 
 // ====== Settings ======
@@ -178,13 +179,20 @@ export const listActiveHabits = () =>
 export const getHabit = (id: string) =>
   db.select().from(habits).where(eq(habits.id, id)).get();
 
-export const createHabit = async (data: { title: string; notes?: string; kind?: HabitKind }) => {
+export const createHabit = async (data: {
+  title: string;
+  notes?: string;
+  kind?: HabitKind;
+  /** habitDays.serializeHabitDays; null/undefined = every day */
+  days?: string | null;
+}) => {
   const now = nowISO();
   const newHabit = {
     id: randomUUID(),
     title: data.title,
     notes: data.notes ?? null,
     kind: data.kind ?? "build",
+    days: data.days ?? null,
     createdAt: now,
     updatedAt: now,
     isActive: true,
@@ -230,21 +238,40 @@ export const undoHabitToday = (habitId: string, date: string) =>
 
 /**
  * Fix a habit on a day that has already rolled over (e.g. forgot to check it off
- * yesterday). History is what History and streaks read for past days; the
- * completion row (the tap; for a habit to avoid, the slip) is kept in step so the
- * two never disagree. `done` = the day was a win, for either kind.
+ * yesterday, or log a bonus day). History is what History and streaks read for past
+ * days; the completion row (the tap; for a habit to avoid, the slip) is kept in step
+ * so the two never disagree. `done` = the day was a win, for either kind.
+ *
+ * A day without a history row wasn't a due day (rollover writes every due one), so a
+ * new row is a bonus day, which only a "do it" habit has; undoing a bonus day removes
+ * its row again.
  */
 export const setPastHabitDone = (habitId: string, date: string, done: boolean) =>
   db.transaction((tx) => {
     const habit = tx.select().from(habits).where(eq(habits.id, habitId)).get();
-    const tapped = tappedFor(habit ?? { kind: "build" }, done);
-    tx.insert(habitHistory)
-      .values({ id: randomUUID(), date, habitId, completed: done })
-      .onConflictDoUpdate({
-        target: [habitHistory.date, habitHistory.habitId],
-        set: { completed: done },
-      })
-      .run();
+    const kind = habit?.kind ?? "build";
+    const tapped = tappedFor({ kind }, done);
+    const existing = tx
+      .select()
+      .from(habitHistory)
+      .where(and(eq(habitHistory.habitId, habitId), eq(habitHistory.date, date)))
+      .get();
+    if (existing) {
+      if (!done && !existing.due) {
+        tx.delete(habitHistory).where(eq(habitHistory.id, existing.id)).run();
+      } else {
+        tx.update(habitHistory)
+          .set({ completed: done })
+          .where(eq(habitHistory.id, existing.id))
+          .run();
+      }
+    } else if (done && kind === "build") {
+      tx.insert(habitHistory)
+        .values({ id: randomUUID(), date, habitId, completed: true, due: false })
+        .run();
+    } else {
+      return; // nothing to record: not due that day
+    }
     if (tapped) {
       tx.insert(habitCompletions)
         .values({ id: randomUUID(), habitId, date, completedAt: nowISO() })
@@ -304,6 +331,18 @@ export const listCompletedHabitDays = (from: string, to: string) =>
     .where(
       and(eq(habitHistory.completed, true), gte(habitHistory.date, from), lte(habitHistory.date, to))
     );
+
+/** Every history row between two days, both inclusive, for streaks */
+export const listHabitDays = (from: string, to: string) =>
+  db
+    .select({
+      habitId: habitHistory.habitId,
+      date: habitHistory.date,
+      due: habitHistory.due,
+      completed: habitHistory.completed,
+    })
+    .from(habitHistory)
+    .where(and(gte(habitHistory.date, from), lte(habitHistory.date, to)));
 
 // ====== Voice sessions ======
 // One row per voice call (docs/voice.md). The JSON columns are opaque here; the voice
@@ -371,6 +410,8 @@ export interface DaySnapshotTask {
 export interface DaySnapshotHabit {
   habit: Habit;
   isCompleted: boolean;
+  /** false: a day it wasn't due (done = a bonus day). Doesn't count toward Perfect Day. */
+  isDue: boolean;
 }
 
 export interface DaySnapshot {
@@ -379,6 +420,12 @@ export interface DaySnapshot {
   habits: DaySnapshotHabit[];
   isPerfectDay: boolean;
 }
+
+/** Every habit due that day done (bonus days don't count either way) */
+export const isPerfectDay = (habits: { isDue: boolean; isCompleted: boolean }[]) => {
+  const due = habits.filter((h) => h.isDue);
+  return due.length > 0 && due.every((h) => h.isCompleted);
+};
 
 /**
  * Get a unified snapshot of a day's state.
@@ -416,28 +463,28 @@ export async function getDaySnapshot(
       isPlanned: true, // All tasks in listTodayTasks are planned
     }));
 
-    // Transform habits to unified format
-    const snapshotHabits: DaySnapshotHabit[] = activeHabits.map((habit) => ({
-      habit,
-      isCompleted: metIds.has(habit.id),
-    }));
-
-    // Calculate perfect day: all active habits must be completed
-    const isPerfectDay =
-      activeHabits.length > 0 &&
-      activeHabits.every((h) => metIds.has(h.id));
+    // A habit to avoid on a day it isn't due means nothing that day, so it's left out;
+    // a "do it" one stays, to be done as a bonus
+    const snapshotHabits: DaySnapshotHabit[] = activeHabits
+      .filter((habit) => habit.kind === "build" || isDueOn(habit, date))
+      .map((habit) => ({
+        habit,
+        isCompleted: metIds.has(habit.id),
+        isDue: isDueOn(habit, date),
+      }));
 
     return {
       date,
       tasks: snapshotTasks,
       habits: snapshotHabits,
-      isPerfectDay,
+      isPerfectDay: isPerfectDay(snapshotHabits),
     };
   } else {
     // Query history data for past dates
-    const [historyTasks, historyHabits] = await Promise.all([
+    const [historyTasks, historyHabits, activeHabits] = await Promise.all([
       getDayTasksHistory(date),
       getDayHabitsHistory(date),
+      listActiveHabits(),
     ]);
 
     // Transform history tasks to unified format
@@ -449,24 +496,28 @@ export async function getDaySnapshot(
         isPlanned: row.task_history.planned,
       }));
 
-    // Transform history habits to unified format
+    // History rows (due days, and bonus days), then active habits that existed but
+    // weren't due, so a bonus day can still be logged from the day's sheet
     const snapshotHabits: DaySnapshotHabit[] = historyHabits
       .filter((row) => row.habits !== null) // Filter out deleted habits
       .map((row) => ({
         habit: row.habits!,
         isCompleted: row.habit_history.completed,
+        isDue: row.habit_history.due,
       }));
-
-    // Calculate perfect day from history
-    const isPerfectDay =
-      historyHabits.length > 0 &&
-      historyHabits.every((h) => h.habit_history.completed);
+    const recorded = new Set(historyHabits.map((row) => row.habit_history.habitId));
+    for (const habit of activeHabits) {
+      if (recorded.has(habit.id) || toLocalDate(habit.createdAt) > date) continue;
+      if (habit.kind !== "build") continue; // no bonus days for a habit to avoid
+      if (isDueOn(habit, date)) continue; // due but unrecorded: before rollover tracked it
+      snapshotHabits.push({ habit, isCompleted: false, isDue: false });
+    }
 
     return {
       date,
       tasks: snapshotTasks,
       habits: snapshotHabits,
-      isPerfectDay,
+      isPerfectDay: isPerfectDay(snapshotHabits),
     };
   }
 }

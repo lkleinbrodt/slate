@@ -17,7 +17,8 @@ import { useTheme } from "@/hooks/use-theme";
 
 type DayDetailsModalProps = SheetProps<"day-details-sheet">;
 
-type Item = { id: string; title: string; done: boolean; avoid?: boolean };
+// due: false = a day it wasn't due (done = a bonus day)
+type Item = { id: string; title: string; done: boolean; avoid?: boolean; due?: boolean };
 
 export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   sheetId,
@@ -43,6 +44,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             title: h.habit.title,
             done: h.isCompleted,
             avoid: h.habit.kind === "avoid",
+            due: h.isDue,
           }))
         );
         setTasks(
@@ -69,7 +71,9 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
     });
   };
 
-  const habitList = habits ?? [];
+  // Due ones make up the day; the rest can be logged as bonus days
+  const habitList = (habits ?? []).filter((h) => h.due !== false);
+  const offList = (habits ?? []).filter((h) => h.due === false);
   const habitsDone = habitList.filter((h) => h.done).length;
   const tasksDone = tasks.filter((t) => t.done).length;
   const isPerfectDay = habitList.length > 0 && habitsDone === habitList.length;
@@ -99,13 +103,18 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
             title="Habits"
             detail={habitList.length ? `${habitsDone} of ${habitList.length}` : undefined}
           />
-          {habits === null ? null : habitList.length === 0 ? (
+          {habits === null ? null : habitList.length + offList.length === 0 ? (
             <ThemedText type="callout" tone="textTertiary" style={styles.none}>
               No habits that day.
             </ThemedText>
           ) : (
             <>
-              {habitList.map((h) => (
+              {habitList.length === 0 && (
+                <ThemedText type="callout" tone="textTertiary" style={styles.none}>
+                  No habits due that day.
+                </ThemedText>
+              )}
+              {[...habitList, ...offList].map((h) => (
                 <PressableScale
                   key={h.id}
                   haptics="light"
@@ -118,6 +127,7 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                     done={h.done}
                     color={colors.habit}
                     missLabel={h.avoid ? "Slipped" : undefined}
+                    bonus={h.due === false}
                   />
                 </PressableScale>
               ))}
@@ -146,30 +156,38 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   );
 };
 
+// bonus: a habit on a day it wasn't due. Done shows a hollow check; not done isn't a miss.
 function Row({
   title,
   done,
   color,
   missLabel = "Missed",
+  bonus = false,
 }: {
   title: string;
   done: boolean;
   color: string;
   /** Shown when not done: a habit to avoid was "Slipped", not missed */
   missLabel?: string;
+  bonus?: boolean;
 }) {
   const { colors } = useTheme();
+  const note = bonus ? (done ? "Bonus" : "Not due") : done ? null : missLabel;
   return (
     <View style={styles.row}>
       <View
         style={[
           styles.dot,
-          done
-            ? { backgroundColor: color, borderColor: color }
-            : { backgroundColor: colors.surfaceSunken, borderColor: colors.borderStrong },
+          done && bonus
+            ? { backgroundColor: "transparent", borderColor: color }
+            : done
+              ? { backgroundColor: color, borderColor: color }
+              : { backgroundColor: colors.surfaceSunken, borderColor: colors.borderStrong },
         ]}
       >
-        {done && <Icon name="check" size={12} color={colors.onPrimary} weight="bold" />}
+        {done && (
+          <Icon name="check" size={12} color={bonus ? color : colors.onPrimary} weight="bold" />
+        )}
       </View>
       <ThemedText
         type="body"
@@ -178,9 +196,9 @@ function Row({
       >
         {title}
       </ThemedText>
-      {!done && (
+      {note && (
         <ThemedText type="caption" tone="textTertiary">
-          {missLabel}
+          {note}
         </ThemedText>
       )}
     </View>

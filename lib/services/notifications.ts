@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { metHabitIds } from "@/lib/logic/habits";
 import * as repo from "@/lib/logic/repo";
+import { isDueOn } from "@/lib/logic/habitDays";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useTimeStore } from "@/lib/stores/timeStore";
 import dayjs from "dayjs";
@@ -97,21 +98,16 @@ async function cancelNotificationsByPrefix(prefix: string): Promise<void> {
 }
 
 /**
- * Get active habit count and how many are still incomplete today
+ * Active habits, and which were tapped today. Reminders are per day: only habits due
+ * that day count (lib/logic/habitDays.ts).
  */
-async function getHabitCounts(): Promise<{ active: number; incomplete: number }> {
+async function getHabitState() {
   const today = useTimeStore.getState().getCurrentDate();
   const [activeHabits, completions] = await Promise.all([
     repo.listActiveHabits(),
     repo.getHabitCompletionsForDate(today),
   ]);
-
-  // A habit to avoid doesn't need a reminder: it's kept unless you say you slipped
-  const completedHabitIds = metHabitIds(activeHabits, completions.map((c) => c.habitId));
-  return {
-    active: activeHabits.length,
-    incomplete: activeHabits.filter((h) => !completedHabitIds.has(h.id)).length,
-  };
+  return { activeHabits, tapped: completions.map((c) => c.habitId) };
 }
 
 /**
@@ -156,8 +152,8 @@ async function scheduleHabitReminders(
 ): Promise<void> {
   await cancelNotificationsByPrefix(NOTIFICATION_IDS.HABIT_REMINDER_PREFIX);
 
-  const { active, incomplete } = await getHabitCounts();
-  if (active === 0) return;
+  const { activeHabits, tapped } = await getHabitState();
+  if (activeHabits.length === 0) return;
 
   const now = dayjs();
   const appToday = useTimeStore.getState().getCurrentDate();
@@ -172,8 +168,15 @@ async function scheduleHabitReminders(
     dayOffset++
   ) {
     const day = now.add(dayOffset, "day").startOf("day");
-    const isAppToday = day.format("YYYY-MM-DD") === appToday;
-    if (isAppToday && incomplete === 0) continue;
+    const date = day.format("YYYY-MM-DD");
+    const isAppToday = date === appToday;
+    const due = activeHabits.filter((h) => isDueOn(h, isAppToday ? appToday : date));
+    // A habit to avoid doesn't need a reminder: it's kept unless you say you slipped.
+    // Later days start with nothing tapped.
+    const met = metHabitIds(due, isAppToday ? tapped : []);
+    const incomplete = due.filter((h) => !met.has(h.id)).length;
+    // Nothing due that day, or everything due today already done
+    if (incomplete === 0) continue;
 
     for (
       let minutes = startMinutes;

@@ -21,6 +21,12 @@ import {
   serializeRule,
 } from "@/lib/logic/repeat";
 import { fromLocalDate } from "@/lib/logic/dates";
+import {
+  ALL_DAYS,
+  habitDaysLabel,
+  parseHabitDays,
+  serializeHabitDays,
+} from "@/lib/logic/habitDays";
 import { DEFAULT_DURATION } from "@/lib/logic/schedule";
 import {
   ScheduleOptions,
@@ -49,6 +55,8 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [dependsOnTaskId, setDependsOnTaskId] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<RepeatRule | null>(null);
+  // Days a habit is due (lib/logic/habitDays.ts); all seven = every day
+  const [habitDays, setHabitDays] = useState<number[]>(ALL_DAYS);
   // Time slot, offered for tasks done today (lib/logic/schedule.ts)
   const [duration, setDuration] = useState(DEFAULT_DURATION);
   const [slotChoice, setSlotChoice] = useState<SlotChoice>("next");
@@ -97,6 +105,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
           setTitle(habit.title);
           setNotes(habit.notes ?? "");
           setHabitKind(habit.kind);
+          setHabitDays(parseHabitDays(habit.days));
         }
       }
     } else if (mode === "add") {
@@ -107,6 +116,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       setDueDate(null);
       setDependsOnTaskId(null);
       setRepeat(null);
+      setHabitDays(ALL_DAYS);
       setDuration(DEFAULT_DURATION);
       setSlotChoice("next");
       setItemType(initialType || "task");
@@ -161,6 +171,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
             title: title.trim(),
             notes: notes.trim() || undefined,
             kind: habitKind,
+            days: serializeHabitDays(habitDays),
           });
           setLastAdded(`Added habit "${title.trim()}"`);
         }
@@ -172,6 +183,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
         setDueDate(null);
         setDependsOnTaskId(null);
         setRepeat(null);
+        setHabitDays(ALL_DAYS);
         setDuration(DEFAULT_DURATION);
         setSlotChoice("next");
       } else if (mode === "edit" && itemId) {
@@ -191,6 +203,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
             title: title.trim(),
             notes: notes.trim() || null,
             kind: habitKind,
+            days: serializeHabitDays(habitDays),
           });
         }
 
@@ -237,6 +250,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       { label: "Every other day", rule: { type: "every", days: 2 } },
       { label: "Every 3 days", rule: { type: "every", days: 3 } },
       { label: "Every week", rule: { type: "every", days: 7 } },
+      { label: "Every 2 weeks", rule: { type: "weeks", weeks: 2 } },
       { label: "Certain weekdays…", rule: { type: "weekdays", days: [anchor.day()] } },
       { label: "Day of the month…", rule: { type: "monthday", day: anchor.date() } },
     ];
@@ -270,6 +284,14 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       type: "weekdays",
       days: has ? repeat.days.filter((d) => d !== day) : [...repeat.days, day].sort(),
     });
+  };
+
+  const toggleHabitDay = (day: number) => {
+    const has = habitDays.includes(day);
+    // At least one day must stay selected
+    if (has && habitDays.length === 1) return;
+    haptic("selection");
+    setHabitDays(has ? habitDays.filter((d) => d !== day) : [...habitDays, day].sort());
   };
 
   const stepMonthDay = (delta: number) => {
@@ -336,7 +358,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       <SheetHeader
         sheetId={sheetId}
         eyebrow={mode === "add" ? "New" : isTask ? "Edit task" : "Edit habit"}
-        title={mode === "add" ? (isTask ? "Something to do" : "A daily habit") : title || "Untitled"}
+        title={mode === "add" ? (isTask ? "Something to do" : "A habit") : title || "Untitled"}
       />
 
       <View style={styles.content}>
@@ -384,7 +406,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
                 ? "What needs doing?"
                 : habitKind === "avoid"
                   ? "What will you stay away from?"
-                  : "What will you do each day?"
+                  : "What will you keep doing?"
             }
             placeholderTextColor={colors.textTertiary}
             autoFocus
@@ -525,42 +547,72 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
         )}
 
         {!isTask && (
-          <View style={[styles.segment, { backgroundColor: colors.surfaceSunken }]}>
-            {(["build", "avoid"] as const).map((kind) => {
-              const active = habitKind === kind;
-              return (
-                <PressableScale
-                  key={kind}
-                  onPress={() => setHabitKind(kind)}
-                  haptics="selection"
-                  style={[
-                    styles.segmentItem,
-                    active && { backgroundColor: colors.surfaceElevated },
-                  ]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Icon
-                    name={kind === "build" ? "check" : "x"}
-                    size={16}
-                    color={active ? colors.habit : colors.textTertiary}
-                    weight={active ? "bold" : "regular"}
-                  />
-                  <ThemedText type="calloutMedium" tone={active ? "text" : "textTertiary"}>
-                    {kind === "build" ? "Do it" : "Avoid it"}
-                  </ThemedText>
-                </PressableScale>
-              );
-            })}
+          <View style={styles.habitDays}>
+            <View style={[styles.segment, { backgroundColor: colors.surfaceSunken }]}>
+              {(["build", "avoid"] as const).map((kind) => {
+                const active = habitKind === kind;
+                return (
+                  <PressableScale
+                    key={kind}
+                    onPress={() => setHabitKind(kind)}
+                    haptics="selection"
+                    style={[
+                      styles.segmentItem,
+                      active && { backgroundColor: colors.surfaceElevated },
+                    ]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Icon
+                      name={kind === "build" ? "check" : "x"}
+                      size={16}
+                      color={active ? colors.habit : colors.textTertiary}
+                      weight={active ? "bold" : "regular"}
+                    />
+                    <ThemedText type="calloutMedium" tone={active ? "text" : "textTertiary"}>
+                      {kind === "build" ? "Do it" : "Avoid it"}
+                    </ThemedText>
+                  </PressableScale>
+                );
+              })}
+            </View>
+            <ThemedText type="captionMedium" tone="textSecondary" style={styles.hint}>
+              {habitKind === "avoid" ? "Counts" : "Due"}{" "}
+              {dueLabel(habitDaysLabel(serializeHabitDays(habitDays)))}
+            </ThemedText>
+            <View style={styles.weekdays}>
+              {WEEKDAY_INITIALS.map((initial, day) => {
+                const on = habitDays.includes(day);
+                return (
+                  <PressableScale
+                    key={day}
+                    onPress={() => toggleHabitDay(day)}
+                    style={[
+                      styles.weekday,
+                      { backgroundColor: on ? colors.habit : colors.surfaceSunken },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={ruleLabel({ type: "weekdays", days: [day] })}
+                  >
+                    <ThemedText
+                      type="calloutMedium"
+                      style={{ color: on ? colors.onPrimary : colors.textSecondary }}
+                    >
+                      {initial}
+                    </ThemedText>
+                  </PressableScale>
+                );
+              })}
+            </View>
+            {(mode === "add" || habitKind === "avoid") && (
+              <ThemedText type="caption" tone="textTertiary" style={styles.hint}>
+                {habitKind === "avoid"
+                  ? "Each day it counts is a win unless you tap it to say you slipped."
+                  : "Habits show up in Today on the days they’re due and build a streak. You can still check one off on other days."}
+              </ThemedText>
+            )}
           </View>
-        )}
-
-        {!isTask && (mode === "add" || habitKind === "avoid") && (
-          <ThemedText type="caption" tone="textTertiary" style={styles.hint}>
-            {habitKind === "avoid"
-              ? "Each day counts as a win unless you tap it to say you slipped."
-              : "Habits show up in Today every day and build a streak."}
-          </ThemedText>
         )}
 
         {lastAdded && (
@@ -599,6 +651,13 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       </View>
     </Sheet>
   );
+}
+
+// "every day", "on weekdays", "Mon–Thu"
+function dueLabel(label: string) {
+  if (label === "Every day") return "every day";
+  if (label === "Weekdays" || label === "Weekends") return `on ${label.toLowerCase()}`;
+  return label;
 }
 
 // "Do today", "Due Friday", "Do Oct 30"
@@ -674,6 +733,7 @@ const styles = StyleSheet.create({
   },
   depChip: { maxWidth: "100%" },
   hint: { paddingHorizontal: 4 },
+  habitDays: { gap: 10 },
   lastAdded: {
     flexDirection: "row",
     alignItems: "center",

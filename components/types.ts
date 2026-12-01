@@ -18,6 +18,8 @@ export interface HabitItemProps {
   habit: Habit;
   isCompleted: boolean;
   streak: number;
+  /** A nudge under the streak, e.g. "Don't miss today" */
+  hint?: string;
   onToggle: (habitId: string) => void;
   isReadOnly?: boolean;
 }

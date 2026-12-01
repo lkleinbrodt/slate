@@ -13,8 +13,9 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { PlanWithVoiceButton } from "@/components/voice/PlanWithVoiceButton";
 import { Screen } from "@/components/ui/Screen";
 import { SheetManager } from "react-native-actions-sheet";
-import { displayStreak } from "@/lib/logic/streaks";
+import { displayStreak, streakHint } from "@/lib/logic/streaks";
 import { metHabitIds } from "@/lib/logic/habits";
+import { isDueOn } from "@/lib/logic/habitDays";
 import { useAppStore } from "@/lib/stores/appStore";
 import { useCalendarStore } from "@/lib/stores/calendarStore";
 import { useTimeStore } from "@/lib/stores/timeStore";
@@ -80,19 +81,30 @@ export default function TodayScreen() {
     activeHabits,
     todaysHabitCompletions.map((c) => c.habitId)
   );
-  const completedActiveHabits = activeHabits.filter((h) =>
-    completedHabitIds.has(h.id)
-  );
+  // Habits due today make up the day; the rest can be done as a bonus (a habit to avoid
+  // has no bonus days, so it just isn't shown on a day it isn't due)
+  const dueHabits = activeHabits.filter((h) => isDueOn(h, currentDate));
+  const offHabits = activeHabits.filter((h) => !isDueOn(h, currentDate) && h.kind === "build");
+  const completedDueHabits = dueHabits.filter((h) => completedHabitIds.has(h.id));
   const habitStreaks = Object.fromEntries(
     activeHabits.map((h) => [
       h.id,
-      displayStreak(habitBaseStreaks[h.id] ?? 0, completedHabitIds.has(h.id)),
+      displayStreak(habitBaseStreaks[h.id], isDueOn(h, currentDate), completedHabitIds.has(h.id)),
+    ])
+  );
+  const habitHints = Object.fromEntries(
+    activeHabits.map((h) => [
+      h.id,
+      // A habit to avoid already says "Slipped today"; the nudges are for doing things
+      h.kind === "build"
+        ? streakHint(habitBaseStreaks[h.id], isDueOn(h, currentDate), completedHabitIds.has(h.id))
+        : null,
     ])
   );
 
   // A little reward when the last habit or the last task of the day is done
   const allHabitsDone =
-    activeHabits.length > 0 && completedActiveHabits.length === activeHabits.length;
+    dueHabits.length > 0 && completedDueHabits.length === dueHabits.length;
   const allTasksDone =
     todayTasks.length > 0 && completedTodayTasks.length === todayTasks.length;
   const previous = useRef({ allHabitsDone, allTasksDone });
@@ -117,17 +129,19 @@ export default function TodayScreen() {
         <PlannerHeader
           completedTasksCount={completedTodayTasks.length}
           totalTasksCount={todayTasks.length}
-          completedHabitsCount={completedActiveHabits.length}
-          totalHabitsCount={activeHabits.length}
+          completedHabitsCount={completedDueHabits.length}
+          totalHabitsCount={dueHabits.length}
         />
 
         <PlanWithVoiceButton style={styles.voice} />
 
         <View style={styles.sections}>
           <HabitsSection
-            habits={activeHabits}
-            completedHabits={completedActiveHabits}
+            habits={dueHabits}
+            offHabits={offHabits}
+            completedIds={completedHabitIds}
             habitStreaks={habitStreaks}
+            habitHints={habitHints}
             onToggle={toggleHabit}
           />
 

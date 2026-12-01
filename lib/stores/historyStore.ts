@@ -61,17 +61,16 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
         pastTasksCompleted +
         todaySnapshot.tasks.filter((t) => t.isCompleted).length;
 
-      // Group by date and count perfect days
-      const habitDataByDate: Record<string, boolean[]> = {};
+      // Group by date and count perfect days (every habit due that day done)
+      const habitDataByDate: Record<string, { isDue: boolean; isCompleted: boolean }[]> = {};
       pastHabitRows.forEach((record) => {
         if (!habitDataByDate[record.date]) habitDataByDate[record.date] = [];
-        habitDataByDate[record.date].push(record.completed);
+        habitDataByDate[record.date].push({ isDue: record.due, isCompleted: record.completed });
       });
 
       const perfectDays =
-        Object.values(habitDataByDate).filter(
-          (habits) => habits.length > 0 && habits.every((completed) => completed)
-        ).length + (todaySnapshot.isPerfectDay ? 1 : 0);
+        Object.values(habitDataByDate).filter(repo.isPerfectDay).length +
+        (todaySnapshot.isPerfectDay ? 1 : 0);
 
       // Current streaks: finalized streak through yesterday, +1 if done today
       const baseStreaks = await calculateBaseStreaks(
@@ -80,9 +79,9 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       );
       const currentStreaks: Record<string, { streak: number; title: string }> =
         {};
-      for (const { habit, isCompleted } of todaySnapshot.habits) {
+      for (const { habit, isCompleted, isDue } of todaySnapshot.habits) {
         currentStreaks[habit.id] = {
-          streak: displayStreak(baseStreaks[habit.id] ?? 0, isCompleted),
+          streak: displayStreak(baseStreaks[habit.id], isDue, isCompleted),
           title: habit.title,
         };
       }
@@ -135,13 +134,14 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
         }
       > = {};
 
-      // Group by date
-      const habitByDate: Record<string, boolean[]> = {};
+      // Group by date. A bonus day (done when not due) adds to the day's ring like any
+      // other habit done; Perfect Day only looks at the habits that were due.
+      const habitByDate: Record<string, { isDue: boolean; isCompleted: boolean }[]> = {};
       const taskByDate: Record<string, boolean[]> = {};
 
       habitData.forEach((record) => {
         if (!habitByDate[record.date]) habitByDate[record.date] = [];
-        habitByDate[record.date].push(record.completed);
+        habitByDate[record.date].push({ isDue: record.due, isCompleted: record.completed });
       });
 
       taskData.forEach((record) => {
@@ -152,9 +152,9 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       // If today is in this month, merge today's live data
       if (isTodayInMonth) {
         const todaySnapshot = await repo.getDaySnapshot(today, today);
-        const todayHabitsCompleted = todaySnapshot.habits.filter(
-          (h) => h.isCompleted
-        ).length;
+        // Habits not due today only count once done
+        const todayHabits = todaySnapshot.habits.filter((h) => h.isDue || h.isCompleted);
+        const todayHabitsCompleted = todayHabits.filter((h) => h.isCompleted).length;
         const todayTasksCompleted = todaySnapshot.tasks.filter(
           (t) => t.isCompleted
         ).length;
@@ -164,7 +164,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
           isPerfectDay: todaySnapshot.isPerfectDay,
           tasksCompleted: todayTasksCompleted,
           habitsCompleted: todayHabitsCompleted,
-          habitsTotal: todaySnapshot.habits.length,
+          habitsTotal: todayHabits.length,
         };
       }
 
@@ -177,9 +177,10 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
         // Skip today if we already set it from live data
         if (date === today && isTodayInMonth) return;
 
-        const habitsCompleted = (habitByDate[date] ?? []).filter(Boolean).length;
-        const totalHabits = habitByDate[date]?.length ?? 0;
-        const isPerfectDay = habitsCompleted === totalHabits && totalHabits > 0;
+        const habits = (habitByDate[date] ?? []).filter((h) => h.isDue || h.isCompleted);
+        const habitsCompleted = habits.filter((h) => h.isCompleted).length;
+        const totalHabits = habits.length;
+        const isPerfectDay = repo.isPerfectDay(habits);
 
         calendarData[date] = {
           isPerfectDay,

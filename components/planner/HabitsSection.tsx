@@ -13,22 +13,37 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { addDays } from "@/lib/logic/dates";
 import { useTimeStore } from "@/lib/stores/timeStore";
 import type { Habit } from "@/components/types";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Icon } from "@/components/ui/Icon";
+import { Radius } from "@/constants/theme";
+import { habitDaysLabel } from "@/lib/logic/habitDays";
+import { useTheme } from "@/hooks/use-theme";
+
+type Hint = "dont-miss" | "make-up" | null;
 
 interface HabitsSectionProps {
+  /** Habits due today: the grid, the count and Perfect Day */
   habits: Habit[];
-  completedHabits: Habit[];
+  /** Active habits not due today: can still be done as a bonus */
+  offHabits: Habit[];
+  completedIds: Set<string>;
   habitStreaks: Record<string, number>;
+  habitHints: Record<string, Hint>;
   onToggle: (habitId: string) => void;
 }
 
 export const HabitsSection: React.FC<HabitsSectionProps> = ({
   habits,
-  completedHabits,
+  offHabits,
+  completedIds,
   habitStreaks,
+  habitHints,
   onToggle,
 }) => {
-  const completedIds = new Set(completedHabits.map((h) => h.id));
-  const isPerfect = habits.length > 0 && completedIds.size === habits.length;
+  const { colors } = useTheme();
+  const doneCount = habits.filter((h) => completedIds.has(h.id)).length;
+  const isPerfect = habits.length > 0 && doneCount === habits.length;
+  const hasAny = habits.length + offHabits.length > 0;
 
   // Pair habits into rows of two for the grid
   const rows: Habit[][] = [];
@@ -38,9 +53,9 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
     <View>
       <SectionHeader
         title="Habits"
-        detail={habits.length ? `${completedIds.size} of ${habits.length}` : undefined}
+        detail={habits.length ? `${doneCount} of ${habits.length}` : undefined}
         accessory={
-          habits.length > 0 && (
+          hasAny && (
             // Forgot to check one off yesterday? Fix it from the day's sheet
             <PressableScale
               hitSlop={8}
@@ -59,7 +74,7 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
         }
       />
 
-      {habits.length === 0 ? (
+      {!hasAny ? (
         <Card variant="sunken">
           <EmptyState
             compact
@@ -101,12 +116,87 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
                   habit={habit}
                   isCompleted={completedIds.has(habit.id)}
                   streak={habitStreaks[habit.id] || 0}
+                  hint={habitHints[habit.id] === "dont-miss" ? "Don't miss today" : undefined}
                   onToggle={onToggle}
                 />
               ))}
               {row.length === 1 && <View style={styles.spacer} />}
             </Animated.View>
           ))}
+          {habits.length === 0 && (
+            <ThemedText type="callout" tone="textTertiary" style={styles.none}>
+              No habits due today.
+            </ThemedText>
+          )}
+          {offHabits.length > 0 && (
+            <Animated.View layout={LinearTransition} style={styles.off}>
+              <ThemedText type="captionMedium" tone="textTertiary" style={styles.offLabel}>
+                Not due today
+              </ThemedText>
+              {offHabits.map((habit) => {
+                const done = completedIds.has(habit.id);
+                const streak = habitStreaks[habit.id] || 0;
+                const detail = done
+                  ? "Bonus day"
+                  : habitHints[habit.id] === "make-up"
+                    ? "Make up a missed day"
+                    : habitDaysLabel(habit.days);
+                return (
+                  <PressableScale
+                    key={habit.id}
+                    haptics={done ? "light" : "medium"}
+                    onPress={() => onToggle(habit.id)}
+                    onLongPress={() =>
+                      SheetManager.show("add-edit-modal", {
+                        payload: { mode: "edit", type: "habit", itemId: habit.id },
+                      })
+                    }
+                    style={[
+                      styles.offRow,
+                      { borderColor: colors.border },
+                      done && { backgroundColor: colors.habitSoft, borderColor: "transparent" },
+                    ]}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: done }}
+                    accessibilityLabel={`${habit.title}, not due today`}
+                    accessibilityHint="Long press to edit"
+                  >
+                    <View pointerEvents="none">
+                      <Checkbox checked={done} color={colors.habit} size={22} />
+                    </View>
+                    <ThemedText
+                      type="callout"
+                      tone={done ? "text" : "textSecondary"}
+                      numberOfLines={1}
+                      style={styles.flex}
+                    >
+                      {habit.title}
+                    </ThemedText>
+                    <ThemedText
+                      type="caption"
+                      style={{
+                        color:
+                          habitHints[habit.id] === "make-up" && !done
+                            ? colors.streak
+                            : colors.textTertiary,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {detail}
+                    </ThemedText>
+                    {streak > 0 && (
+                      <View style={styles.offStreak}>
+                        <Icon name="fire" size={13} color={colors.streak} weight="fill" />
+                        <ThemedText type="caption" style={{ color: colors.streak }}>
+                          {streak}
+                        </ThemedText>
+                      </View>
+                    )}
+                  </PressableScale>
+                );
+              })}
+            </Animated.View>
+          )}
         </View>
       )}
     </View>
@@ -123,4 +213,18 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   perfectText: { flex: 1, gap: 2 },
+  none: { paddingHorizontal: 4 },
+  off: { gap: 6, marginTop: 4 },
+  offLabel: { paddingHorizontal: 4 },
+  offRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  offStreak: { flexDirection: "row", alignItems: "center", gap: 2 },
+  flex: { flex: 1 },
 });
