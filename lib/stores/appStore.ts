@@ -3,6 +3,7 @@ import * as repo from "@/lib/logic/repo";
 import { addDays } from "@/lib/logic/dates";
 import { firstOccurrence, parseRule } from "@/lib/logic/repeat";
 import { calculateBaseStreaks } from "@/lib/logic/streaks";
+import type { HabitKind } from "@/lib/logic/habits";
 
 import { create } from "zustand";
 import { syncTaskSoon } from "@/lib/services/calendarSync";
@@ -42,7 +43,7 @@ interface AppState {
     // HH:mm on the do date; ignored without one
     startTime?: string;
   }) => Promise<Task>;
-  createHabit: (data: { title: string; notes?: string }) => Promise<void>;
+  createHabit: (data: { title: string; notes?: string; kind?: HabitKind }) => Promise<void>;
   // null clears a field; undefined leaves it unchanged
   updateTask: (
     id: string,
@@ -67,6 +68,7 @@ interface AppState {
     data: {
       title?: string;
       notes?: string | null;
+      kind?: HabitKind;
     }
   ) => Promise<void>;
   getTaskById: (id: string) => Task | undefined;
@@ -246,8 +248,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   updateHabit: async (id, data) => {
+    const before = get().activeHabits.find((h) => h.id === id);
     await repo.updateHabit(id, data);
+    // Today's tap means the opposite under the other kind ("done" vs "slipped"), so
+    // switching kinds starts today over: not done yet, or kept so far.
+    if (data.kind && before && before.kind !== data.kind) {
+      await repo.undoHabitToday(id, get().getTodayDate());
+    }
     await get().refreshData();
+    refreshHabitReminders();
   },
 
   getTaskById: (id) => {

@@ -14,6 +14,7 @@ import { PlanWithVoiceButton } from "@/components/voice/PlanWithVoiceButton";
 import { Screen } from "@/components/ui/Screen";
 import { SheetManager } from "react-native-actions-sheet";
 import { displayStreak } from "@/lib/logic/streaks";
+import { metHabitIds } from "@/lib/logic/habits";
 import { useAppStore } from "@/lib/stores/appStore";
 import { useCalendarStore } from "@/lib/stores/calendarStore";
 import { useTimeStore } from "@/lib/stores/timeStore";
@@ -73,8 +74,10 @@ export default function TodayScreen() {
   } = useAppStore();
 
   const completedTodayTasks = todayTasks.filter((t) => t.status === "done");
-  // Only count completions of habits that are still active
-  const completedHabitIds = new Set(
+  // Habits that are a win so far: tapped done, or (for one to avoid) not tapped as a slip.
+  // Only active habits count.
+  const completedHabitIds = metHabitIds(
+    activeHabits,
     todaysHabitCompletions.map((c) => c.habitId)
   );
   const completedActiveHabits = activeHabits.filter((h) =>

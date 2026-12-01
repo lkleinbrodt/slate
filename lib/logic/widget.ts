@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import { habitMet, metHabitIds } from "./habits";
 
 import { addDays } from "@/lib/logic/dates";
 import type { Habit, HabitCompletion, Task } from "@/lib/logic/repo";
@@ -67,11 +68,14 @@ export function buildWidgetSnapshot(input: {
   const now = input.now ?? new Date();
   const nextDate = addDays(today, 1);
 
-  const doneHabitIds = new Set(todaysHabitCompletions.map((c) => c.habitId));
+  const doneHabitIds = metHabitIds(
+    activeHabits,
+    todaysHabitCompletions.map((c) => c.habitId)
+  );
   const pendingTodayTasks = todayTasks.filter((t) => t.status === "open");
 
   // After rollover: unfinished Today tasks carry over, and tasks planned for
-  // or due by the new day join them. Every habit starts undone.
+  // or due by the new day join them. Every habit starts untapped.
   const nextTasks = openTasks.filter(
     (t) =>
       (!!t.scheduledFor && t.scheduledFor <= nextDate) ||
@@ -100,8 +104,12 @@ export function buildWidgetSnapshot(input: {
     next: {
       date: nextDate,
       habitsTotal: activeHabits.length,
-      habitsDone: 0,
-      pendingHabits: activeHabits.slice(0, MAX_ITEMS).map((h) => h.title),
+      // Nothing tapped yet: habits to avoid start the day kept
+      habitsDone: activeHabits.filter((h) => habitMet(h, false)).length,
+      pendingHabits: activeHabits
+        .filter((h) => !habitMet(h, false))
+        .slice(0, MAX_ITEMS)
+        .map((h) => h.title),
       tasksTotal: nextTasks.length,
       tasksDone: 0,
       pendingTasks: orderPending(nextTasks, nextDate),

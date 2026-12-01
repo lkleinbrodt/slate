@@ -20,7 +20,10 @@ import { useTheme } from "@/hooks/use-theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-/** A habit as a tile in the Today grid: tap anywhere to mark it done */
+/**
+ * A habit as a tile in the Today grid: tap anywhere to mark it done. A habit to avoid
+ * starts the day kept (`isCompleted`); tapping it says you slipped.
+ */
 export const HabitItem: React.FC<HabitItemProps> = ({
   habit,
   isCompleted,
@@ -29,6 +32,8 @@ export const HabitItem: React.FC<HabitItemProps> = ({
   isReadOnly = false,
 }) => {
   const { colors, scheme } = useTheme();
+  const avoid = habit.kind === "avoid";
+  const slipped = avoid && !isCompleted;
   const done = useSharedValue(isCompleted ? 1 : 0);
   const scale = useSharedValue(1);
   const isFirstRender = useRef(true);
@@ -66,8 +71,13 @@ export const HabitItem: React.FC<HabitItemProps> = ({
     });
   };
 
-  const streakText =
-    streak > 0 ? `${streak} day${streak === 1 ? "" : "s"}` : isCompleted ? "Day one" : "Not started";
+  const streakText = slipped
+    ? "Slipped today"
+    : streak > 0
+      ? `${streak} day${streak === 1 ? "" : "s"}`
+      : isCompleted
+        ? "Day one"
+        : "Not started";
 
   return (
     <AnimatedPressable
@@ -86,14 +96,29 @@ export const HabitItem: React.FC<HabitItemProps> = ({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: isCompleted }}
       accessibilityLabel={habit.title}
-      accessibilityHint="Long press to edit"
+      accessibilityHint={
+        avoid
+          ? `${slipped ? "Tap to undo the slip" : "Tap if you slipped"}. Long press to edit`
+          : "Long press to edit"
+      }
       style={[styles.tile, !isCompleted && shadow(scheme, 1), tileStyle]}
     >
       <View style={styles.top}>
         {/* The tile handles the press; the check just shows state */}
         <View pointerEvents="none">
-          <Checkbox checked={isCompleted} color={colors.habit} size={26} />
+          {slipped ? (
+            <View style={[styles.slip, { backgroundColor: colors.errorSoft }]}>
+              <Icon name="x" size={15} color={colors.error} weight="bold" />
+            </View>
+          ) : (
+            <Checkbox checked={isCompleted} color={colors.habit} size={26} />
+          )}
         </View>
+        {avoid && (
+          <ThemedText type="captionMedium" tone="textTertiary" style={styles.kind}>
+            Avoid
+          </ThemedText>
+        )}
         {!isReadOnly && (
           <Pressable
             onPress={openEdit}
@@ -151,5 +176,13 @@ const styles = StyleSheet.create({
     marginRight: -4,
   },
   title: { flex: 1 },
+  slip: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  kind: { flex: 1, textAlign: "right", marginRight: 6 },
   streak: { flexDirection: "row", alignItems: "center", gap: 4 },
 });

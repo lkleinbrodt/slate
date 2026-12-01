@@ -29,6 +29,7 @@ import {
   useSuggestions,
 } from "@/components/schedule/ScheduleOptions";
 import { useAppStore } from "@/lib/stores/appStore";
+import type { HabitKind } from "@/lib/logic/habits";
 import { useTheme } from "@/hooks/use-theme";
 
 type AddEditModalProps = SheetProps<"add-edit-modal">;
@@ -41,6 +42,8 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
     initialType || "task"
   );
   const [title, setTitle] = useState("");
+  // build: tap when done. avoid: kept unless tapped as a slip (lib/logic/habits.ts)
+  const [habitKind, setHabitKind] = useState<HabitKind>("build");
   const [notes, setNotes] = useState("");
   const [scheduledDate, setScheduledDate] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState<string | null>(null);
@@ -93,6 +96,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
         if (habit) {
           setTitle(habit.title);
           setNotes(habit.notes ?? "");
+          setHabitKind(habit.kind);
         }
       }
     } else if (mode === "add") {
@@ -106,6 +110,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
       setDuration(DEFAULT_DURATION);
       setSlotChoice("next");
       setItemType(initialType || "task");
+      setHabitKind("build");
     }
   }, [mode, itemId, initialType, getTaskById, getHabitById]);
 
@@ -155,6 +160,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
           await createHabit({
             title: title.trim(),
             notes: notes.trim() || undefined,
+            kind: habitKind,
           });
           setLastAdded(`Added habit "${title.trim()}"`);
         }
@@ -184,6 +190,7 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
           await updateHabit(itemId, {
             title: title.trim(),
             notes: notes.trim() || null,
+            kind: habitKind,
           });
         }
 
@@ -372,7 +379,13 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
             style={[styles.titleInput, { color: colors.text }]}
             value={title}
             onChangeText={setTitle}
-            placeholder={isTask ? "What needs doing?" : "What will you do each day?"}
+            placeholder={
+              isTask
+                ? "What needs doing?"
+                : habitKind === "avoid"
+                  ? "What will you stay away from?"
+                  : "What will you do each day?"
+            }
             placeholderTextColor={colors.textTertiary}
             autoFocus
             returnKeyType="done"
@@ -511,9 +524,42 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
           />
         )}
 
-        {!isTask && mode === "add" && (
+        {!isTask && (
+          <View style={[styles.segment, { backgroundColor: colors.surfaceSunken }]}>
+            {(["build", "avoid"] as const).map((kind) => {
+              const active = habitKind === kind;
+              return (
+                <PressableScale
+                  key={kind}
+                  onPress={() => setHabitKind(kind)}
+                  haptics="selection"
+                  style={[
+                    styles.segmentItem,
+                    active && { backgroundColor: colors.surfaceElevated },
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Icon
+                    name={kind === "build" ? "check" : "x"}
+                    size={16}
+                    color={active ? colors.habit : colors.textTertiary}
+                    weight={active ? "bold" : "regular"}
+                  />
+                  <ThemedText type="calloutMedium" tone={active ? "text" : "textTertiary"}>
+                    {kind === "build" ? "Do it" : "Avoid it"}
+                  </ThemedText>
+                </PressableScale>
+              );
+            })}
+          </View>
+        )}
+
+        {!isTask && (mode === "add" || habitKind === "avoid") && (
           <ThemedText type="caption" tone="textTertiary" style={styles.hint}>
-            Habits show up in Today every day and build a streak.
+            {habitKind === "avoid"
+              ? "Each day counts as a win unless you tap it to say you slipped."
+              : "Habits show up in Today every day and build a streak."}
           </ThemedText>
         )}
 

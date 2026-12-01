@@ -17,7 +17,7 @@ import { useTheme } from "@/hooks/use-theme";
 
 type DayDetailsModalProps = SheetProps<"day-details-sheet">;
 
-type Item = { id: string; title: string; done: boolean };
+type Item = { id: string; title: string; done: boolean; avoid?: boolean };
 
 export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   sheetId,
@@ -38,7 +38,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
       .then((snap) => {
         if (cancelled) return;
         setHabits(
-          snap.habits.map((h) => ({ id: h.habit.id, title: h.habit.title, done: h.isCompleted }))
+          snap.habits.map((h) => ({
+            id: h.habit.id,
+            title: h.habit.title,
+            done: h.isCompleted,
+            avoid: h.habit.kind === "avoid",
+          }))
         );
         setTasks(
           snap.tasks.map((t) => ({ id: t.task.id, title: t.task.title, done: t.isCompleted }))
@@ -108,7 +113,12 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: h.done }}
                 >
-                  <Row title={h.title} done={h.done} color={colors.habit} />
+                  <Row
+                    title={h.title}
+                    done={h.done}
+                    color={colors.habit}
+                    missLabel={h.avoid ? "Slipped" : undefined}
+                  />
                 </PressableScale>
               ))}
               <ThemedText type="caption" tone="textTertiary" style={styles.hint}>
@@ -136,7 +146,18 @@ export const DayDetailsModal: React.FC<DayDetailsModalProps> = ({
   );
 };
 
-function Row({ title, done, color }: { title: string; done: boolean; color: string }) {
+function Row({
+  title,
+  done,
+  color,
+  missLabel = "Missed",
+}: {
+  title: string;
+  done: boolean;
+  color: string;
+  /** Shown when not done: a habit to avoid was "Slipped", not missed */
+  missLabel?: string;
+}) {
   const { colors } = useTheme();
   return (
     <View style={styles.row}>
@@ -159,7 +180,7 @@ function Row({ title, done, color }: { title: string; done: boolean; color: stri
       </ThemedText>
       {!done && (
         <ThemedText type="caption" tone="textTertiary">
-          Missed
+          {missLabel}
         </ThemedText>
       )}
     </View>

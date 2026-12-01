@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import { metHabitIds } from "@/lib/logic/habits";
 import * as repo from "@/lib/logic/repo";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useTimeStore } from "@/lib/stores/timeStore";
@@ -105,7 +106,8 @@ async function getHabitCounts(): Promise<{ active: number; incomplete: number }>
     repo.getHabitCompletionsForDate(today),
   ]);
 
-  const completedHabitIds = new Set(completions.map((c) => c.habitId));
+  // A habit to avoid doesn't need a reminder: it's kept unless you say you slipped
+  const completedHabitIds = metHabitIds(activeHabits, completions.map((c) => c.habitId));
   return {
     active: activeHabits.length,
     incomplete: activeHabits.filter((h) => !completedHabitIds.has(h.id)).length,

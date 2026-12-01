@@ -11,6 +11,7 @@ import { and, count, desc, eq, gte, lte, notInArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/connection";
 import { nextOccurrence, parseRule } from "@/lib/logic/repeat";
+import { type HabitKind, metHabitIds, tappedFor } from "@/lib/logic/habits";
 import { nowISO } from "@/lib/logic/dates";
 import { randomUUID } from "expo-crypto";
 
@@ -177,12 +178,13 @@ export const listActiveHabits = () =>
 export const getHabit = (id: string) =>
   db.select().from(habits).where(eq(habits.id, id)).get();
 
-export const createHabit = async (data: { title: string; notes?: string }) => {
+export const createHabit = async (data: { title: string; notes?: string; kind?: HabitKind }) => {
   const now = nowISO();
   const newHabit = {
     id: randomUUID(),
     title: data.title,
     notes: data.notes ?? null,
+    kind: data.kind ?? "build",
     createdAt: now,
     updatedAt: now,
     isActive: true,
@@ -229,10 +231,13 @@ export const undoHabitToday = (habitId: string, date: string) =>
 /**
  * Fix a habit on a day that has already rolled over (e.g. forgot to check it off
  * yesterday). History is what History and streaks read for past days; the
- * completion row is kept in step so the two never disagree.
+ * completion row (the tap; for a habit to avoid, the slip) is kept in step so the
+ * two never disagree. `done` = the day was a win, for either kind.
  */
 export const setPastHabitDone = (habitId: string, date: string, done: boolean) =>
   db.transaction((tx) => {
+    const habit = tx.select().from(habits).where(eq(habits.id, habitId)).get();
+    const tapped = tappedFor(habit ?? { kind: "build" }, done);
     tx.insert(habitHistory)
       .values({ id: randomUUID(), date, habitId, completed: done })
       .onConflictDoUpdate({
@@ -240,7 +245,7 @@ export const setPastHabitDone = (habitId: string, date: string, done: boolean) =
         set: { completed: done },
       })
       .run();
-    if (done) {
+    if (tapped) {
       tx.insert(habitCompletions)
         .values({ id: randomUUID(), habitId, date, completedAt: nowISO() })
         .onConflictDoNothing()
@@ -398,8 +403,9 @@ export async function getDaySnapshot(
       getHabitCompletionsForDate(date),
     ]);
 
-    // Build completion lookup for habits
-    const completionSet = new Set(
+    // Which habits are a win so far (a habit to avoid is, until it's tapped)
+    const metIds = metHabitIds(
+      activeHabits,
       habitCompletions.map((c) => c.habitId)
     );
 
@@ -413,13 +419,13 @@ export async function getDaySnapshot(
     // Transform habits to unified format
     const snapshotHabits: DaySnapshotHabit[] = activeHabits.map((habit) => ({
       habit,
-      isCompleted: completionSet.has(habit.id),
+      isCompleted: metIds.has(habit.id),
     }));
 
     // Calculate perfect day: all active habits must be completed
     const isPerfectDay =
       activeHabits.length > 0 &&
-      activeHabits.every((h) => completionSet.has(h.id));
+      activeHabits.every((h) => metIds.has(h.id));
 
     return {
       date,

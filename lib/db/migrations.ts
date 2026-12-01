@@ -141,6 +141,15 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE tasks ADD COLUMN calendar_event_id TEXT;
     `,
   },
+  {
+    // Habits to avoid (lib/logic/habits.ts): kept unless you tap it to say you slipped,
+    // so for kind 'avoid' a habit_completions row records the slip. habit_history keeps
+    // meaning "the day was a win" for both kinds.
+    version: 6,
+    sql: `
+      ALTER TABLE habits ADD COLUMN kind TEXT NOT NULL DEFAULT 'build';  -- build | avoid
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

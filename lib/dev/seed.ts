@@ -1,5 +1,6 @@
 // Dev-only demo data, so every screen can be seen full in the simulator.
 // Replaces all tasks, habits and history; settings are left alone.
+import type { HabitKind } from "@/lib/logic/habits";
 import {
   habitCompletions,
   habitHistory,
@@ -13,12 +14,13 @@ import { db } from "@/lib/db/connection";
 import dayjs from "dayjs";
 import { randomUUID } from "expo-crypto";
 
-const HABITS = [
+const HABITS: { title: string; rate: number; recentRun: number; kind?: HabitKind }[] = [
   { title: "Morning pages", rate: 0.9, recentRun: 23 },
   { title: "Stretch for 10 minutes", rate: 0.8, recentRun: 9 },
   { title: "Read 20 pages", rate: 0.75, recentRun: 4 },
   { title: "Two litres of water", rate: 0.85, recentRun: 15 },
   { title: "Phone away by 10pm", rate: 0.6, recentRun: 0 },
+  { title: "No sugar after dinner", rate: 0.8, recentRun: 6, kind: "avoid" },
 ];
 
 const PAST_TASK_TITLES = [
@@ -64,6 +66,7 @@ export async function seedDemoData(today: string) {
     id: randomUUID(),
     title: h.title,
     notes: null,
+    kind: h.kind ?? "build",
     isActive: true,
     createdAt: iso(longAgo),
     updatedAt: iso(longAgo),

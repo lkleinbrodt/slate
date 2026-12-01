@@ -119,7 +119,12 @@ function habits(items: PlanHabit[]): string | null {
   if (!items.length) return null;
   const lines = items.map((h) => {
     const streak = h.streak > 1 ? `, a ${h.streak}-day streak` : "";
-    return `- ${h.title}: ${h.doneToday ? "done today" : "not done yet"}${streak}`;
+    const state = h.avoid
+      ? `something he's avoiding, ${h.doneToday ? "kept so far today" : "slipped today"}`
+      : h.doneToday
+        ? "done today"
+        : "not done yet";
+    return `- ${h.title}: ${state}${streak}`;
   });
   return `His daily habits (just for context; the plan doesn't change them):\n${lines.join("\n")}`;
 }
