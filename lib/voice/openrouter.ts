@@ -6,10 +6,22 @@ export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 const TIMEOUT_MS = 90_000;
 
+/** Why a call failed. "network" and "timeout" never reached an answer, so they're worth retrying. */
+export type OpenRouterFailure = "network" | "timeout" | "http" | "bad_reply";
+
 export class OpenRouterError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly kind: OpenRouterFailure = status === undefined ? "bad_reply" : "http"
+  ) {
     super(message);
     this.name = "OpenRouterError";
+  }
+
+  /** No answer came back at all: worth trying again. */
+  get retryable() {
+    return this.kind === "network" || this.kind === "timeout";
   }
 }
 
@@ -58,8 +70,13 @@ export async function chatJSON({ apiKey, model, system, user, schema, schemaName
       }),
       signal: controller.signal,
     });
-  } catch {
-    throw new OpenRouterError("Can't reach OpenRouter.");
+  } catch (e) {
+    if (controller.signal.aborted) {
+      throw new OpenRouterError(`OpenRouter didn't answer within ${TIMEOUT_MS / 1000} seconds.`, undefined, "timeout");
+    }
+    // iOS's reason, e.g. "Network request failed" or "The network connection was lost."
+    const reason = e instanceof Error && e.message ? ` (${e.message})` : "";
+    throw new OpenRouterError(`Lost the connection to OpenRouter${reason}.`, undefined, "network");
   } finally {
     clearTimeout(timer);
   }

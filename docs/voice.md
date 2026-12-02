@@ -309,6 +309,11 @@ Behaviour worth knowing:
 
 - One session at a time: the button returns to an unfinished one rather than starting another.
 - After hang-up the store polls `GET /v1/calls/{id}` until `ended` (15 s; 60 s on resume after a crash), then plans with `voice_plan_model` (Settings → Voice → Plan model).
+- A plan request that gets no answer (connection lost, 90 s timeout) is tried once more by
+  itself: after 2 s in the foreground, or when Slate next comes to the foreground if iOS
+  paused it (phone locked after the call, 2026-12-02). An HTTP error isn't retried.
+- Debug log: `lib/debugLog.ts` keeps console output plus voice steps (never transcript
+  text), 600 lines across launches. Settings → Developer → Share logs.
 - Failures keep the transcript; Try again re-plans without fetching it again. A call that dropped before Threepio sent its id can't be recovered.
 - A session left from an earlier day is discarded on launch, so a stale plan can't land on the wrong today.
 - `proposal` stores `costUsd` and `model`; `applied` stores `{applied, skipped, declined}` (declined: what he turned off), for step 5.

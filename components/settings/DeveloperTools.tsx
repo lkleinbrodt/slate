@@ -15,6 +15,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ThemedText } from "@/components/themed-text";
 import { db } from "@/lib/db/connection";
 import dayjs from "dayjs";
+import { debugLog } from "@/lib/debugLog";
 import { rescheduleAllNotifications } from "@/lib/services/notifications";
 import { storage } from "@/lib/logic/rollover";
 import { useAppStore } from "@/lib/stores/appStore";
@@ -258,6 +259,25 @@ export function DeveloperTools() {
             variant="secondary"
             size="md"
             onPress={() => Share.share({ message: diagnosticsText() })}
+          />
+          <Button
+            title="Share logs"
+            icon="note"
+            variant="secondary"
+            size="md"
+            onPress={() => Share.share({ message: debugLog.text([diagnosticsText(), ""]) })}
+          />
+          <Button
+            title="Clear logs"
+            icon="trash"
+            variant="secondary"
+            size="md"
+            onPress={() =>
+              Alert.alert("Clear the debug log?", `${debugLog.entries().length} lines will be deleted.`, [
+                { text: "Cancel", style: "cancel" },
+                { text: "Clear", style: "destructive", onPress: () => void debugLog.clear() },
+              ])
+            }
           />
           <Button title="Restart app" icon="repeat" variant="secondary" size="md" onPress={reload} />
           {__DEV__ && (
