@@ -9,7 +9,7 @@ import { formatTime } from "@/components/TimePickerButton";
 import {
   DEFAULT_DURATION,
   type PlacedSlot,
-  planOrder,
+  fitCandidates,
   planTasks,
   reflowPlan,
   taskInterval,
@@ -22,7 +22,8 @@ import { useTheme } from "@/hooks/use-theme";
 import { type FixedBlock, PlanTimeline } from "./PlanTimeline";
 
 /**
- * Places every task without a time into today's free gaps, for review. Hold and drag a
+ * Places every task without a time, and every one whose slot is over and still open
+ * (planned but missed), into the free time left today, for review. Hold and drag a
  * task to move it; the others are pushed out of its way (reflowPlan).
  */
 export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
@@ -37,11 +38,10 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
   // The task being dragged and where it is right now
   const [preview, setPreview] = useState<{ id: string; start: number } | null>(null);
 
-  const candidates = todayTasks
-    .filter((t) => t.status === "open" && !t.startTime && !dropped.includes(t.id))
-    .sort(planOrder);
-  // Free time around events, work and tasks that already have a time
-  const gaps = gapsFor();
+  const candidates = fitCandidates(todayTasks, now).filter((t) => !dropped.includes(t.id));
+  // Free time around events, work and tasks that already have a time (a missed slot is
+  // in the past, so it never blocks; leaving it out says so)
+  const gaps = gapsFor(candidates.map((t) => t.id));
   const base =
     arranged ??
     planTasks(
@@ -120,7 +120,7 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
           <ThemedText type="callout" tone="textSecondary" style={styles.center}>
             {candidates.length
               ? "None of these fit in the time left today."
-              : "Every task for today already has a time."}
+              : "Every open task for today has a time still to come."}
           </ThemedText>
         )}
         {plan.length > 0 && leftOver.length > 0 && (

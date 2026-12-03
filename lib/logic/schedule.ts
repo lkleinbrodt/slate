@@ -170,6 +170,34 @@ export function planOrder(
   return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
 }
 
+/** An open task whose slot is over (it ended at or before `now`): it was missed */
+export function slotMissed(
+  task: { status: string; startTime: string | null; durationMin: number | null },
+  now: number
+): boolean {
+  const slot = taskInterval(task);
+  return task.status === "open" && !!slot && slot.end <= now;
+}
+
+/**
+ * What "Fit these in" places, in plan order: open tasks without a time, and open tasks
+ * whose slot is already over (planned but not got to). Done tasks and slots still to
+ * come stay where they are.
+ */
+export function fitCandidates<
+  T extends {
+    status: string;
+    startTime: string | null;
+    durationMin: number | null;
+    dueDate: string | null;
+    createdAt: string;
+  },
+>(tasks: T[], now: number): T[] {
+  return tasks
+    .filter((t) => t.status === "open" && (!t.startTime || slotMissed(t, now)))
+    .sort(planOrder);
+}
+
 export interface PlacedSlot {
   id: string;
   start: number;

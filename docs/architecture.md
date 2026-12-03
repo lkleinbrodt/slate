@@ -141,9 +141,11 @@ back to the Slate, editing the date, and rollover (carry-over and the due pull-i
   stands in for it. These rules only limit suggestions: "Pick a time…" can go anywhere.
 - **Adding a task for today** offers "How long" and "When today" (next free slot by
   default, one in a later gap, pick a time, or no time). "Set a time" in a task's menu
-  opens the same choices. "Fit these in" places every task without a slot, overdue and
-  due first then oldest, each in the earliest gap that fits, for review on a timeline
-  (`components/schedule/PlanTimeline.tsx`). Hold a task and drag it to move it (quarter
+  opens the same choices. "Fit these in" places every open task without a slot, and
+  every open one whose slot is already over (planned but missed: `fitCandidates`), overdue
+  and due first then oldest, each in the earliest gap that fits, for review on a timeline
+  (`components/schedule/PlanTimeline.tsx`). Done tasks and slots still to come stay put;
+  the button shows whenever there's something to place. Hold a task and drag it to move it (quarter
   hours, anywhere up to midnight; the timeline scrolls at its edges and grows as you go).
   The others are pushed out of its way as you drag (`reflowPlan`): any that now overlap
   slide to the next free time at or after their old start, in order, so dropping 5–6 on
