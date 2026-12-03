@@ -30,7 +30,15 @@ import type { Task } from "@/components/types";
 import { TaskItem } from "@/components/TaskItem";
 import { ThemedText } from "@/components/themed-text";
 import { type FixedBlock, type PlanBlock, PlanTimeline } from "@/components/schedule/PlanTimeline";
-import { DEFAULT_DURATION, planOrder, taskInterval, toHHmm, toMinutes, workBlock } from "@/lib/logic/schedule";
+import {
+  DEFAULT_DURATION,
+  fitCandidates,
+  planOrder,
+  taskInterval,
+  toHHmm,
+  toMinutes,
+  workBlock,
+} from "@/lib/logic/schedule";
 import { useAppStore } from "@/lib/stores/appStore";
 import { useCalendarStore } from "@/lib/stores/calendarStore";
 import { useDaySchedule } from "@/hooks/use-day-schedule";
@@ -333,7 +341,8 @@ export const TodayTasksSection: React.FC<TodayTasksSectionProps> = ({
   };
 
   const allDay = events.filter((e) => e.allDay);
-  const canFit = untimed.some((t) => t.status === "open");
+  // Tasks without a time, or whose slot went by while still open
+  const canFit = fitCandidates(tasks, now).length > 0;
 
   const rows = (list: Task[], draggable: (t: Task) => boolean) => (
     <Card padded={false} clip>
@@ -413,19 +422,23 @@ export const TodayTasksSection: React.FC<TodayTasksSectionProps> = ({
           {fitButton}
         </View>
       ) : (
-        untimed.length > 0 && (
+        (untimed.length > 0 || canFit) && (
           <View>
-            <ThemedText type="eyebrow" tone="textTertiary" style={styles.untimedLabel}>
-              No time yet
-            </ThemedText>
-            {rows(sortedUntimed, (t) => t.status === "open")}
+            {untimed.length > 0 && (
+              <>
+                <ThemedText type="eyebrow" tone="textTertiary" style={styles.untimedLabel}>
+                  No time yet
+                </ThemedText>
+                {rows(sortedUntimed, (t) => t.status === "open")}
+              </>
+            )}
             {fitButton}
           </View>
         )
       )}
 
       {view === "day" && (
-        <View style={tasks.length === 0 || untimed.length > 0 ? styles.below : undefined}>
+        <View style={tasks.length === 0 || untimed.length > 0 || canFit ? styles.below : undefined}>
           <PlanTimeline
             fixed={fixed}
             plan={plan}

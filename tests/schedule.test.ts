@@ -9,11 +9,15 @@ import { tasks } from "@/lib/db/schema";
 import {
   DEFAULT_SCHEDULE,
   dateAt,
+  fitCandidates,
   freeGaps,
   minutesOnDay,
   planTasks,
   reflowPlan,
+  slotMissed,
   suggestSlots,
+  taskInterval,
+  toHHmm,
   toMinutes,
   workBlock,
 } from "@/lib/logic/schedule";
@@ -38,6 +42,9 @@ export async function run() {
   testReflowSwapsAndUndoes();
   testReflowGoesAroundEventsAndOutOfDay();
   testWallClockConversions();
+  testFitCandidatesIncludeMissedSlots();
+  await testFitReschedulesMissedSlots();
+  await testFitWhenNothingFits();
   await testScheduleWritesEvent();
   await testMovingDayClearsSlotAndEvent();
   await testDoneTaskEventIsTicked();
@@ -192,6 +199,126 @@ function testWallClockConversions() {
   assert.strictEqual(minutesOnDay(at, MONDAY), h("15:10"));
   assert.strictEqual(minutesOnDay(at, "2024-08-13"), 0, "started the day before");
   assert.strictEqual(minutesOnDay(at, "2024-08-11"), 24 * 60, "starts the day after");
+}
+
+// "Fit these in" partway through the day: tasks planned but not got to come back
+function testFitCandidatesIncludeMissedSlots() {
+  const t = (id: string, startTime: string | null, extra: object = {}) => ({
+    id,
+    status: "open",
+    startTime,
+    durationMin: 30,
+    dueDate: null,
+    createdAt: `2024-01-01T08:00:0${id.length}.000Z`,
+    ...extra,
+  });
+  const now = h("13:00");
+  const list = [
+    t("upcoming", "14:00"),
+    t("running", "12:45"),
+    t("endsNow", "12:30"),
+    t("missed", "09:00", { createdAt: "2024-01-01T07:00:00.000Z" }),
+    t("doneMissed", "08:00", { status: "done" }),
+    t("untimed", null),
+    t("doneUntimed", null, { status: "done" }),
+  ];
+  assert.strictEqual(slotMissed(list[3], now), true);
+  assert.strictEqual(slotMissed(list[2], now), true, "a slot ending right now is over");
+  assert.strictEqual(slotMissed(list[1], now), false, "still going");
+  assert.strictEqual(slotMissed(list[4], now), false, "done");
+  assert.deepStrictEqual(
+    fitCandidates(list, now).map((x) => x.id),
+    ["missed", "endsNow", "untimed"],
+    "missed and untimed open tasks, in plan order; upcoming, running and done stay"
+  );
+  // Before anything is over, only the untimed one
+  assert.deepStrictEqual(fitCandidates(list, h("08:00")).map((x) => x.id), ["untimed"]);
+  // Nothing to fit: every open task has a slot still to come
+  assert.deepStrictEqual(fitCandidates([list[0], list[4]], now), []);
+}
+
+/** What FitSheet does: plan the candidates into the free time from `now`, around every
+ * other task's slot, and apply the plan */
+async function fitNow(date: string, now: number) {
+  await useAppStore.getState().refreshData();
+  const today = useAppStore.getState().todayTasks;
+  const candidates = fitCandidates(today, now);
+  const busy = today
+    .filter((t) => !candidates.some((c) => c.id === t.id))
+    .flatMap((t) => taskInterval(t) ?? []);
+  const gaps = freeGaps(busy, DEFAULT_SCHEDULE, workBlock(date, DEFAULT_SCHEDULE), now);
+  const plan = planTasks(
+    candidates.map((t) => ({ id: t.id, duration: t.durationMin ?? 30 })),
+    gaps
+  );
+  await useAppStore.getState().applySlots(
+    plan.map((p) => ({
+      taskId: p.id,
+      startTime: toHHmm(p.start),
+      durationMin: p.end - p.start,
+    }))
+  );
+  await settle();
+  return { candidates: candidates.map((c) => c.id), plan };
+}
+
+async function testFitReschedulesMissedSlots() {
+  // Saturday, so no work block; it's 13:00
+  setToday(SATURDAY);
+  const at = (n: number) => `2024-01-0${n}T08:00:00.000Z`;
+  const missed = await insertTask({ title: "Missed", scheduledFor: SATURDAY, startTime: "09:00", durationMin: 60, createdAt: at(1) });
+  const endsNow = await insertTask({ title: "Ends now", scheduledFor: SATURDAY, startTime: "12:30", durationMin: 30, createdAt: at(2) });
+  const untimed = await insertTask({ title: "Untimed", scheduledFor: SATURDAY, createdAt: at(3) });
+  const running = await insertTask({ title: "Running", scheduledFor: SATURDAY, startTime: "12:45", durationMin: 30, createdAt: at(4) });
+  const upcoming = await insertTask({ title: "Upcoming", scheduledFor: SATURDAY, startTime: "14:00", durationMin: 60, createdAt: at(5) });
+  const done = await insertTask({
+    title: "Done",
+    scheduledFor: SATURDAY,
+    startTime: "08:00",
+    durationMin: 30,
+    status: "done",
+    completedDate: SATURDAY,
+    completedAt: "2024-08-17T08:30:00.000Z",
+    createdAt: at(6),
+  });
+
+  const { candidates } = await fitNow(SATURDAY, h("13:00"));
+  assert.deepStrictEqual(candidates, [missed.id, endsNow.id, untimed.id]);
+
+  // Free: 13:15–14:00 (after "Running"), then 15:00 on (after "Upcoming").
+  // "Missed" (1h) doesn't fit the 45m gap, so it goes at 15:00; "Ends now" takes 13:15;
+  // "Untimed" (30m) no longer fits the 15m left before 14:00, so it follows "Missed".
+  const slot = async (id: string) => {
+    const t = await getTask(id);
+    return [t?.startTime, t?.durationMin];
+  };
+  assert.deepStrictEqual(await slot(missed.id), ["15:00", 60]);
+  assert.deepStrictEqual(await slot(endsNow.id), ["13:15", 30]);
+  assert.deepStrictEqual(await slot(untimed.id), ["16:00", 30]);
+  // Left alone
+  assert.deepStrictEqual(await slot(running.id), ["12:45", 30]);
+  assert.deepStrictEqual(await slot(upcoming.id), ["14:00", 60]);
+  assert.deepStrictEqual(await slot(done.id), ["08:00", 30]);
+  assert.strictEqual((await getTask(done.id))?.status, "done");
+
+  // The rescheduled ones moved their calendar events with them
+  const event = fake.slate.get((await getTask(missed.id))!.calendarEventId!);
+  assert.ok(event);
+  assert.strictEqual(minutesOnDay(event.startDate, SATURDAY), h("15:00"));
+
+  // Fitting again right away finds nothing left to do
+  await useAppStore.getState().refreshData();
+  assert.deepStrictEqual(fitCandidates(useAppStore.getState().todayTasks, h("13:00")), []);
+}
+
+async function testFitWhenNothingFits() {
+  // 21:50: no 30 minutes left before the window ends at 22:00
+  setToday(SATURDAY);
+  const missed = await insertTask({ title: "Missed", scheduledFor: SATURDAY, startTime: "18:00", durationMin: 30 });
+  const { candidates, plan } = await fitNow(SATURDAY, h("21:50"));
+  assert.deepStrictEqual(candidates, [missed.id], "it's still offered");
+  assert.deepStrictEqual(plan, [], "but nothing fits");
+  assert.strictEqual((await getTask(missed.id))?.startTime, "18:00", "and it keeps its old slot");
 }
 
 async function testScheduleWritesEvent() {
