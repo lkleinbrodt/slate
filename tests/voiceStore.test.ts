@@ -8,6 +8,8 @@ import type { CallEvents } from "@/lib/voice/call";
 import type { CallMessage, SessionRequest, ThreepioCall, ThreepioClient } from "@/lib/voice/threepio";
 import { buildDaySnapshot } from "@/lib/voice/planDay/snapshot";
 import { DEFAULT_PLAN_MODEL, type Change, type extractPlan } from "@/lib/voice/planDay/extract";
+import { OpenRouterError } from "@/lib/voice/openrouter";
+import { debugLog, resetDebugLog } from "@/lib/debugLog";
 import { NO_KEY_ERROR, type VoiceDeps, resetVoiceStore, setVoiceDeps, useVoiceStore } from "@/lib/stores/voiceStore";
 import { useAppStore } from "@/lib/stores/appStore";
 import { useTimeStore } from "@/lib/stores/timeStore";
@@ -26,6 +28,9 @@ export async function run() {
   await testOneSessionAtATime();
   await testNoKeyFailsThenRetries();
   await testExtractionErrorKeepsTranscript();
+  await testDroppedPlanRequestRetriesAtOnce();
+  await testDroppedPlanRequestInBackgroundWaitsForForeground();
+  await testDroppedTwiceSaysSo();
   await testCallFailingBeforeItStarts();
   await testNothingSaid();
   await testVoiceProviderDefaultsToLocal();
@@ -262,6 +267,67 @@ async function testExtractionErrorKeepsTranscript() {
   fakes.extractError = null;
   await useVoiceStore.getState().retry();
   assert.strictEqual(useVoiceStore.getState().session?.status, "proposed");
+}
+
+/** An extract that throws each of `errors` in turn, then plans. */
+function flakyExtract(errors: Error[]) {
+  return async (opts: Parameters<typeof extractPlan>[0]) => {
+    fakes.extracted.push(opts);
+    const e = errors.shift();
+    if (e) throw e;
+    return { summary: "Taxes today.", changes: [], dropped: [], costUsd: null };
+  };
+}
+
+const dropped = () => new OpenRouterError("Lost the connection to OpenRouter (Network request failed).", undefined, "network");
+
+async function testDroppedPlanRequestRetriesAtOnce() {
+  resetDebugLog();
+  await setUp({ extract: flakyExtract([dropped()]) });
+  await talk();
+  await settle("proposed");
+  assert.strictEqual(fakes.extracted.length, 2);
+  assert(fakes.slept.includes(2000), "waited a moment before trying again");
+  // The log says what happened, never what was said
+  const log = debugLog.text();
+  assert.match(log, /no answer \(network, app in foreground\)/);
+  assert(!log.includes("banjo"));
+}
+
+async function testDroppedPlanRequestInBackgroundWaitsForForeground() {
+  let active = false;
+  let foreground!: () => void;
+  const backInForeground = new Promise<void>((r) => (foreground = r));
+  await setUp({ extract: flakyExtract([dropped()]), appActive: () => active, whenActive: () => backInForeground });
+  await talk();
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 1));
+  // Paused by iOS: no second try, and no error, until he opens Slate
+  assert.strictEqual(fakes.extracted.length, 1);
+  assert.strictEqual(useVoiceStore.getState().session?.status, "planning");
+  active = true;
+  foreground();
+  await settle("proposed");
+  assert.strictEqual(fakes.extracted.length, 2);
+}
+
+async function testDroppedTwiceSaysSo() {
+  await setUp({
+    extract: flakyExtract([dropped(), new OpenRouterError("OpenRouter didn't answer within 90 seconds.", undefined, "timeout")]),
+    appActive: () => false,
+    whenActive: async () => {},
+  });
+  await talk();
+  await settle("failed");
+  assert.strictEqual(
+    (await row()).error,
+    "Tried twice. OpenRouter didn't answer within 90 seconds. The first try was while Slate was in the background, where iOS can pause it (phone locked)."
+  );
+  // An answer that's an error (a 502) isn't retried
+  await setUp({ extract: flakyExtract([new OpenRouterError("Provider returned error", 502)]) });
+  await talk();
+  await settle("failed");
+  assert.strictEqual(fakes.extracted.length, 1);
+  assert.strictEqual((await row()).error, "Provider returned error");
 }
 
 async function testCallFailingBeforeItStarts() {

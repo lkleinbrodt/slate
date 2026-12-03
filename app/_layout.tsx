@@ -36,6 +36,11 @@ import { useSettingsStore } from "@/lib/stores/settings";
 import { useTheme } from "@/hooks/use-theme";
 import { useTimeStore } from "@/lib/stores/timeStore";
 
+import { installDebugLog } from "@/lib/debugLog";
+
+// Capture console output for Settings → Developer → Share logs, before anything logs
+installDebugLog();
+
 // Keep the splash up until fonts and the database are ready
 SplashScreen.preventAutoHideAsync().catch(() => {});
 

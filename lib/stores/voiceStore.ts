@@ -8,7 +8,10 @@ import { GREETING_PROMPT, buildInstructions, endsCall } from "@/lib/voice/planDa
 import { type DayShape, type DaySnapshot, buildDaySnapshot } from "@/lib/voice/planDay/snapshot";
 import { minutesOnDay, workBlock } from "@/lib/logic/schedule";
 
+import { AppState } from "react-native";
+import { OpenRouterError } from "@/lib/voice/openrouter";
 import { create } from "zustand";
+import { debugLog } from "@/lib/debugLog";
 import { getOpenRouterKey } from "@/lib/voice/secrets";
 import { useCalendarStore } from "./calendarStore";
 import { useSettingsStore } from "./settings";
@@ -63,6 +66,21 @@ export interface VoiceDeps {
   now: () => number;
   /** Today's times for the call: now, the work block, calendar events. */
   dayShape: (date: string) => Promise<DayShape>;
+  /** Whether Slate is in the foreground. */
+  appActive: () => boolean;
+  /** Resolves when Slate is next in the foreground (at once if it is). */
+  whenActive: () => Promise<void>;
+}
+
+function whenAppActive(): Promise<void> {
+  if (AppState.currentState === "active") return Promise.resolve();
+  return new Promise((resolve) => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      sub.remove();
+      resolve();
+    });
+  });
 }
 
 async function readDayShape(date: string): Promise<DayShape> {
@@ -86,6 +104,8 @@ const defaultDeps: VoiceDeps = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => Date.now(),
   dayShape: readDayShape,
+  appActive: () => AppState.currentState === "active",
+  whenActive: whenAppActive,
 };
 
 let deps = defaultDeps;
@@ -101,6 +121,12 @@ const POLL_MS = 1000;
 // After her "Hanging up now.": the line arrives once she's done, but the phone may still
 // be playing the end of it
 const PHRASE_HANG_UP_DELAY_MS = 1200;
+
+// A plan request that got no answer (dropped connection, timeout) is tried once more: at
+// once in the foreground, or when he next opens Slate if iOS paused it (phone locked).
+const PLAN_RETRY_DELAY_MS = 2000;
+const BACKGROUND_NOTE =
+  " The first try was while Slate was in the background, where iOS can pause it (phone locked).";
 
 export const NO_KEY_ERROR = "Add your OpenRouter key in Settings → Voice to make a plan.";
 
@@ -145,7 +171,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     set((s) => (s.session?.id === id ? { session: { ...s.session, ...changes } } : {}));
   };
 
-  const fail = (error: string) => save({ status: "failed", error });
+  const fail = (error: string) => {
+    debugLog.error("[voice] failed:", error);
+    return save({ status: "failed", error });
+  };
 
   /** Fetch the saved transcript (if needed), then plan. Safe to call twice. */
   const finish = (polls: number) => {
@@ -157,6 +186,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           const transcript = await fetchTranscript(polls);
           if (!transcript) return;
           transcriptMs = deps.now() - started;
+          note(`transcript fetched: ${transcript.length} lines in ${transcriptMs}ms`);
           await save({ status: "ended", transcript, error: null });
         }
         await plan();
@@ -214,14 +244,39 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       return;
     }
     const model = useSettingsStore.getState().planModel;
+    const transcript = session.transcript;
+    const extract = () => deps.extract({ snapshot: session.snapshot, transcript, apiKey, model });
+    const started = deps.now();
+    note(`planning with ${model} (app ${deps.appActive() ? "in foreground" : "in background"})`);
+    let result: Awaited<ReturnType<typeof extract>>;
     try {
-      const started = deps.now();
-      const result = await deps.extract({ snapshot: session.snapshot, transcript: session.transcript, apiKey, model });
-      const stats = { endedBy, transcriptMs, planMs: deps.now() - started };
-      await save({ status: "proposed", proposal: { ...result, model, stats } });
+      result = await extract();
     } catch (e) {
-      await fail(errorText(e));
+      if (!(e instanceof OpenRouterError && e.retryable)) {
+        await fail(errorText(e));
+        return;
+      }
+      const inBackground = !deps.appActive();
+      debugLog.warn(`[voice] plan request got no answer (${e.kind}, app ${inBackground ? "in background" : "in foreground"}):`, e.message);
+      if (inBackground) {
+        await deps.whenActive();
+        note("back in the foreground: trying the plan again");
+      } else {
+        await deps.sleep(PLAN_RETRY_DELAY_MS);
+        note("trying the plan again");
+      }
+      // Discarded while waiting
+      if (get().session?.id !== session.id) return;
+      try {
+        result = await extract();
+      } catch (e2) {
+        await fail(`Tried twice. ${errorText(e2)}${inBackground ? BACKGROUND_NOTE : ""}`);
+        return;
+      }
     }
+    const stats = { endedBy, transcriptMs, planMs: deps.now() - started };
+    note(`plan ready: ${result.changes.length} changes in ${Math.round(stats.planMs / 1000)}s`);
+    await save({ status: "proposed", proposal: { ...result, model, stats } });
   };
 
   return {
@@ -271,6 +326,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           }
           if (call === handle) call = null;
           endedBy ??= "dropped";
+          note(`call ${phase} (ended by ${endedBy}${error ? `: ${error}` : ""})`);
           set({ callPhase: null });
           // A dropped call with an id still has a transcript at Threepio worth planning from
           if (phase === "failed" && !get().session?.callId) {
@@ -298,6 +354,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       try {
         handle = deps.createCall(deps.threepio(), onEvents);
         call = handle;
+        note(`call starting with ${character} (${provider})`);
         await handle.start({
           instructions: buildInstructions(snapshot),
           character,
@@ -330,6 +387,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     retry: async () => {
       const session = get().session;
       if (session?.status !== "failed") return;
+      note("Try again pressed");
       await finish(TRANSCRIPT_POLLS);
     },
 
@@ -375,6 +433,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
 function errorText(e: unknown): string {
   return e instanceof Error && e.message ? e.message : String(e);
+}
+
+/** A step worth seeing in the debug log; never the words said on the call. */
+function note(text: string) {
+  debugLog.note(`[voice] ${text}`);
 }
 
 function logVoiceError(e: unknown) {

@@ -5,6 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { db } from "@/lib/db/connection";
 import { taskHistory, tasks } from "@/lib/db/schema";
 import { applyChanges } from "@/lib/voice/planDay/apply";
+import { OpenRouterError } from "@/lib/voice/openrouter";
 import { DEFAULT_PLAN_MODEL, buildExtractionPrompt, extractPlan, validateProposal } from "@/lib/voice/planDay/extract";
 import { HANG_UP_PHRASE, buildInstructions, endsCall, spokenDay, spokenDuration, spokenRange, spokenTime } from "@/lib/voice/planDay/instructions";
 import { describeChange } from "@/lib/voice/planDay/describe";
@@ -27,6 +28,7 @@ export async function run() {
   await testValidateKeepsWhatFits();
   await testValidateDropsWhatDoesnt();
   await testExtractPlanCallsOpenRouter();
+  await testOpenRouterFailuresAreNamed();
   await testApply();
   testDescribeChange();
   await testScheduleSnapshot();
@@ -251,6 +253,33 @@ async function testValidateDropsWhatDoesnt() {
     ]
   );
   assert.throws(() => validateProposal({ changes: [] }, snapshot), /wrong shape/);
+}
+
+async function testOpenRouterFailuresAreNamed() {
+  await seedDay();
+  const snapshot = await buildDaySnapshot(TODAY);
+  const tryWith = async (fetchImpl: typeof fetch) => {
+    try {
+      await extractPlan({ snapshot, transcript: [{ role: "user", text: "Taxes.", at: "" }], apiKey: "sk-test", fetchImpl });
+    } catch (e) {
+      assert(e instanceof OpenRouterError);
+      return e;
+    }
+    assert.fail("should have thrown");
+  };
+
+  const lost = await tryWith((async () => {
+    throw new TypeError("Network request failed");
+  }) as unknown as typeof fetch);
+  assert.strictEqual(lost.kind, "network");
+  assert.strictEqual(lost.retryable, true);
+  assert.strictEqual(lost.message, "Lost the connection to OpenRouter (Network request failed).");
+
+  const http = await tryWith((async () =>
+    new Response(JSON.stringify({ error: { message: "No credits" } }), { status: 402 })) as unknown as typeof fetch);
+  assert.strictEqual(http.kind, "http");
+  assert.strictEqual(http.retryable, false);
+  assert.strictEqual(http.message, "No credits");
 }
 
 async function testExtractPlanCallsOpenRouter() {
