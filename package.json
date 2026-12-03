@@ -10,7 +10,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "node scripts/run-tests.js",
-    "update": "bash scripts/ota-update.sh"
+    "update": "bash scripts/ota-update.sh",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
@@ -30,8 +31,8 @@
     "dayjs": "^1.11.18",
     "drizzle-orm": "^0.44.5",
     "expo": "~54.0.10",
-    "expo-calendar": "~15.0.8",
     "expo-build-properties": "~1.0.10",
+    "expo-calendar": "~15.0.8",
     "expo-constants": "~18.0.9",
     "expo-crypto": "~15.0.7",
     "expo-file-system": "^19.0.15",
@@ -73,6 +74,7 @@
     "drizzle-kit": "^0.18.1",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "patch-package": "^8.0.1",
     "typescript": "~5.9.2"
   },
   "private": true

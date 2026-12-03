@@ -1,0 +1,16 @@
+diff --git a/node_modules/react-native-actions-sheet/dist/src/index.js b/node_modules/react-native-actions-sheet/dist/src/index.js
+index 0e124da..c588e1d 100644
+--- a/node_modules/react-native-actions-sheet/dist/src/index.js
++++ b/node_modules/react-native-actions-sheet/dist/src/index.js
+@@ -266,7 +266,10 @@ export default forwardRef(function ActionSheet(_a, ref) {
+         minTranslateValue.current =
+             rootViewHeight -
+                 (actionSheetHeight.current + safeAreaPaddings.current.bottom);
+-        if (initialValue.current < 0) {
++        // -1 is the "not positioned yet" sentinel. A sheet that fills the space above the
++        // keyboard rests at ~0, which float error can push below 0: "< 0" then re-ran
++        // the open animation from off-screen on every content height change.
++        if (initialValue.current === -1) {
+             animations.translateY.setValue(rootViewHeight * 1.1);
+         }
+         var nextInitialValue = actionSheetHeight.current +
