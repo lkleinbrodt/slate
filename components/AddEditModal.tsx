@@ -2,7 +2,7 @@ import { ActionSheetIOS, Alert, StyleSheet, TextInput, View } from "react-native
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Radius, Type } from "@/constants/theme";
 import React, { useEffect, useRef, useState } from "react";
-import { SheetManager, SheetProps } from "react-native-actions-sheet";
+import { ScrollView, SheetManager, SheetProps } from "react-native-actions-sheet";
 import { Sheet, SheetHeader } from "@/components/ui/Sheet";
 
 import { Button } from "@/components/ui/Button";
@@ -43,6 +43,11 @@ type AddEditModalProps = SheetProps<"add-edit-modal">;
 export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
   const { mode, type: initialType, itemId } = payload || {};
   const { colors, isDark } = useTheme();
+  // Heights of the scroll body and its content: when the content overflows
+  // (keyboard up, long forms) a hairline above the footer marks the cut-off
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const overflowing = contentHeight > bodyHeight + 1;
 
   const [itemType, setItemType] = useState<"task" | "habit">(
     initialType || "task"
@@ -361,7 +366,18 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
         title={mode === "add" ? (isTask ? "Something to do" : "A habit") : title || "Untitled"}
       />
 
-      <View style={styles.content}>
+      {/* The body scrolls and the button stays pinned below it, so with the
+          keyboard up (the sheet then can't be taller than the space above it)
+          the button still sits just above the keyboard */}
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        showsVerticalScrollIndicator={false}
+        onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}
+        onContentSizeChange={(_, h) => setContentHeight(h)}
+      >
         {mode === "add" && (
           <View style={[styles.segment, { backgroundColor: colors.surfaceSunken }]}>
             {(["task", "habit"] as const).map((kind) => {
@@ -614,7 +630,14 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
             )}
           </View>
         )}
+      </ScrollView>
 
+      <View
+        style={[
+          styles.footer,
+          overflowing && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+        ]}
+      >
         {lastAdded && (
           <Animated.View
             key={lastAdded}
@@ -635,7 +658,6 @@ export default function AddEditModal({ sheetId, payload }: AddEditModalProps) {
           onPress={handleSave}
           haptics="medium"
           disabled={!title.trim()}
-          style={styles.save}
         />
 
         {mode === "edit" && (
@@ -667,7 +689,9 @@ function dayLabel(prefix: string, date: string, today: string) {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, gap: 16 },
+  body: { flexGrow: 0 },
+  content: { paddingHorizontal: 20, paddingBottom: 4, gap: 16 },
+  footer: { paddingHorizontal: 20, paddingTop: 12, gap: 12 },
   segment: {
     flexDirection: "row",
     borderRadius: Radius.pill,
@@ -743,6 +767,5 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
   },
   flex: { flex: 1 },
-  save: { marginTop: 4 },
   delete: { alignSelf: "center" },
 });

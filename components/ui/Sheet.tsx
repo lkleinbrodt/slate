@@ -8,6 +8,7 @@ import { Radius } from "@/constants/theme";
 import React from "react";
 import { ThemedText } from "@/components/themed-text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardVisible } from "@/hooks/use-keyboard-visible";
 import { useTheme } from "@/hooks/use-theme";
 
 interface SheetProps {
@@ -19,6 +20,9 @@ interface SheetProps {
 export function Sheet({ id, children }: SheetProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // The sheet lifts itself above the keyboard; the home-indicator inset is then
+  // hidden behind the keyboard, so only keep a small gap above it
+  const keyboardVisible = useKeyboardVisible();
   return (
     <ActionSheet
       id={id}
@@ -35,7 +39,15 @@ export function Sheet({ id, children }: SheetProps) {
       defaultOverlayOpacity={1}
     >
       <Grain opacity={0.5} />
-      <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>{children}</View>
+      {/* flexShrink lets a sheet's ScrollView give way when the keyboard caps its height */}
+      <View
+        style={{
+          flexShrink: 1,
+          paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 16),
+        }}
+      >
+        {children}
+      </View>
     </ActionSheet>
   );
 }
