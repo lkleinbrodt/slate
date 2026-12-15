@@ -9,6 +9,10 @@ day/rollover logic, migrations) before changing logic.
 chewy at `~/Projects/threepio`): `docs/voice.md` has the plan, what's built, and a handoff
 for the next step. Code is under `lib/voice/`.
 
+**Claude connector** (Claude reads Slate through an MCP server on chewy, `server/`):
+`docs/claude.md`. The phone pushes a snapshot; the snapshot shape lives in
+`lib/logic/mirror.ts` and `server/slate_mcp/views.py`, so change both together.
+
 **Verification**: `npm test` covers logic. For UI-heavy changes, offer a simulator
 walkthrough (skill `simulator-check`, project-local).
 
