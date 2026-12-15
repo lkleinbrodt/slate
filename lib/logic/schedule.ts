@@ -211,8 +211,9 @@ export interface PlacedSlot {
  * the moved task or one pushed before it; then it slides to the earliest free time at or
  * after its old start, around events, work and the plannable window (`gaps`: the free
  * gaps with none of the planned tasks in them). Tasks are pushed in their old order, so
- * dropping 5–6 on 4–5 swaps the two. A task pushed past the end of the day comes back
- * in `unplaced`.
+ * dropping 5–6 on 4–5 swaps the two. A pushed task with no room later in the day takes
+ * the earliest free time before it instead; only one that fits nowhere comes back in
+ * `unplaced`.
  *
  * Always pass the arrangement from before the drag started, so moving back undoes pushes.
  */
@@ -238,9 +239,12 @@ export function reflowPlan(
       continue;
     }
     const length = p.end - p.start;
-    const at = subtract(gaps, taken)
-      .map((g) => ({ at: roundUp(Math.max(g.start, p.start)), end: g.end }))
-      .find((g) => g.at + length <= g.end)?.at;
+    const free = subtract(gaps, taken);
+    const fit = (notBefore: number) =>
+      free
+        .map((g) => ({ at: roundUp(Math.max(g.start, notBefore)), end: g.end }))
+        .find((g) => g.at + length <= g.end)?.at;
+    const at = fit(p.start) ?? fit(0);
     if (at === undefined) {
       unplaced.push(p.id);
       continue;
@@ -250,6 +254,30 @@ export function reflowPlan(
     taken.push(slot);
   }
   return { placed: placed.sort((a, b) => a.start - b.start), unplaced };
+}
+
+/**
+ * Brings a plan up to date for "Fit these in". `tasks` are the tasks to place, in plan
+ * order. Slots for tasks no longer in `tasks` are dropped, and so are slots that start
+ * before `now` (the sheet was left open past them). Then every task without a slot goes
+ * into the earliest free time left, in order, so a task only goes unplanned when no free
+ * time fits it. With an empty plan this is `planTasks`.
+ */
+export function refitPlan(
+  plan: PlacedSlot[],
+  tasks: { id: string; duration: number }[],
+  gaps: Interval[],
+  now: number
+): PlacedSlot[] {
+  const ids = new Set(tasks.map((t) => t.id));
+  const kept = plan.filter((p) => ids.has(p.id) && p.start >= roundUp(now));
+  const keptIds = new Set(kept.map((p) => p.id));
+  const free = subtract(gaps, kept).map((g) => ({ start: Math.max(g.start, roundUp(now)), end: g.end }));
+  const added = planTasks(
+    tasks.filter((t) => !keptIds.has(t.id)),
+    free.filter((g) => g.end > g.start)
+  );
+  return [...kept, ...added].sort((a, b) => a.start - b.start);
 }
 
 /** `gaps` with every `busy` interval cut out */

@@ -14,6 +14,7 @@ import {
   minutesOnDay,
   planTasks,
   reflowPlan,
+  refitPlan,
   slotMissed,
   suggestSlots,
   taskInterval,
@@ -41,6 +42,8 @@ export async function run() {
   testReflowPushesLaterTasksDown();
   testReflowSwapsAndUndoes();
   testReflowGoesAroundEventsAndOutOfDay();
+  testDraggingNeverLosesTasks();
+  testRefitMovesPastSlotsForward();
   testWallClockConversions();
   testFitCandidatesIncludeMissedSlots();
   await testFitReschedulesMissedSlots();
@@ -190,6 +193,64 @@ function testReflowGoesAroundEventsAndOutOfDay() {
     ["b", h("19:00")],
   ], "b skips the event; c can't fit before the window ends");
   assert.deepStrictEqual(unplaced, ["c"]);
+}
+
+// Issue #45: a 6–10 PM gap and four 60-minute tasks. Dragging used to push tasks off
+// the end of the day and lose them for good, with free time still left.
+function testDraggingNeverLosesTasks() {
+  const gaps = [{ start: h("18:00"), end: h("22:00") }];
+  const tasks = ["a", "b", "c", "d"].map((id) => ({ id, duration: 60 }));
+  const now = h("12:00");
+  const drag = (plan: { id: string; start: number; end: number }[], id: string, at: string) =>
+    refitPlan(reflowPlan(plan, id, h(at), gaps).placed, tasks, gaps, now);
+
+  let plan = refitPlan([], tasks, gaps, now);
+  assert.deepStrictEqual(plan.map((p) => [p.id, p.start]), [
+    ["a", h("18:00")], ["b", h("19:00")], ["c", h("20:00")], ["d", h("21:00")],
+  ]);
+  // No task is left out while a free stretch long enough for it is left
+  const noneLeftOutWithRoom = (p: typeof plan) => {
+    const busy = [...p].sort((x, y) => x.start - y.start);
+    let cursor = h("18:00");
+    let longest = 0;
+    for (const b of busy) { longest = Math.max(longest, b.start - cursor); cursor = Math.max(cursor, b.end); }
+    longest = Math.max(longest, h("22:00") - cursor);
+    if (p.length < tasks.length) assert.ok(longest < 60, `a task was left out with ${longest} min free`);
+  };
+  plan = drag(plan, "d", "18:30");
+  noneLeftOutWithRoom(plan); // only 18:00–18:30 is left, so one task can't fit
+  plan = drag(plan, "d", "21:00");
+  noneLeftOutWithRoom(plan); // was: b dropped with 18:00–19:30 empty
+
+  // Overlap-free, inside the gap
+  const sorted = [...plan].sort((x, y) => x.start - y.start);
+  sorted.forEach((p, i) => {
+    assert.ok(p.start >= h("18:00") && p.end <= h("22:00"));
+    if (i) assert.ok(sorted[i - 1].end <= p.start, "slots overlap");
+  });
+
+  // A pushed task with no room after it takes free time before it
+  const { placed, unplaced } = reflowPlan(
+    [{ id: "a", start: h("21:00"), end: h("22:00") }, { id: "b", start: h("19:00"), end: h("20:00") }],
+    "b", h("21:00"), gaps
+  );
+  assert.deepStrictEqual(unplaced, []);
+  assert.deepStrictEqual(placed.map((p) => [p.id, p.start]), [["a", h("18:00")], ["b", h("21:00")]]);
+}
+
+// Issue #46: the sheet left open past a planned slot moves that task forward instead of
+// saving a time in the past; slots still to come stay put; removed tasks drop out
+function testRefitMovesPastSlotsForward() {
+  const gaps = [{ start: h("14:00"), end: h("22:00") }];
+  const tasks = [{ id: "a", duration: 30 }, { id: "b", duration: 30 }];
+  const plan = [
+    { id: "a", start: h("14:00"), end: h("14:30") },
+    { id: "b", start: h("20:00"), end: h("20:30") },
+    { id: "gone", start: h("16:00"), end: h("16:30") },
+  ];
+  const later = refitPlan(plan, tasks, [{ start: h("15:05"), end: h("22:00") }], h("15:02"));
+  assert.deepStrictEqual(later.map((p) => [p.id, p.start]), [["a", h("15:05")], ["b", h("20:00")]]);
+  assert.deepStrictEqual(refitPlan(plan, tasks, gaps, h("13:00")).map((p) => p.id), ["a", "b"]);
 }
 
 function testWallClockConversions() {

@@ -17,7 +17,11 @@ import {
   DefaultTheme,
   ThemeProvider,
 } from "@react-navigation/native";
-import { getNotificationPermissionStatus, rescheduleAllNotifications } from "@/lib/services/notifications";
+import {
+  getNotificationPermissionStatus,
+  requestNotificationPermissions,
+  rescheduleAllNotifications,
+} from "@/lib/services/notifications";
 import { useEffect, useState } from "react";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -97,6 +101,15 @@ export default function RootLayout() {
         }
 
         setIsReady(true);
+
+        // First run: the reminders are on by default, so ask for permission instead of
+        // waiting for a tap in Settings. iOS asks only once; after that the status is
+        // granted or denied, and Settings has the way back.
+        if (permissionStatus === "undetermined") {
+          requestNotificationPermissions()
+            .then((granted) => (granted ? rescheduleAllNotifications() : undefined))
+            .catch((e) => console.warn("Notification permission request failed:", e));
+        }
       } catch (e) {
         console.error("Initialization failed:", e);
         setError(e instanceof Error ? e.message : "An unknown error occurred.");

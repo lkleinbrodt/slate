@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SheetManager, SheetProps } from "react-native-actions-sheet";
 
@@ -9,9 +9,10 @@ import { formatTime } from "@/components/TimePickerButton";
 import {
   DEFAULT_DURATION,
   type PlacedSlot,
+  type Interval,
   fitCandidates,
-  planTasks,
   reflowPlan,
+  refitPlan,
   taskInterval,
   toHHmm,
 } from "@/lib/logic/schedule";
@@ -33,8 +34,9 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
   const { schedule, events, work, now, gapsFor } = useDaySchedule();
   // Tasks taken out of this plan with ✕ (they stay without a time)
   const [dropped, setDropped] = useState<string[]>([]);
-  // Once a task has been moved by hand the plan stops re-planning itself
-  const [arranged, setArranged] = useState<PlacedSlot[] | null>(null);
+  // Slots moved by hand (and the tasks pushed out of their way); kept as long as they're
+  // still to come
+  const [arranged, setArranged] = useState<PlacedSlot[]>([]);
   // The task being dragged and where it is right now
   const [preview, setPreview] = useState<{ id: string; start: number } | null>(null);
 
@@ -42,13 +44,18 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
   // Free time around events, work and tasks that already have a time (a missed slot is
   // in the past, so it never blocks; leaving it out says so)
   const gaps = gapsFor(candidates.map((t) => t.id));
-  const base =
-    arranged ??
-    planTasks(
-      candidates.map((t) => ({ id: t.id, duration: t.durationMin ?? DEFAULT_DURATION })),
-      gaps
-    );
-  const plan = preview ? reflowPlan(base, preview.id, preview.start, gaps).placed : base;
+  const toPlace = candidates.map((t) => ({ id: t.id, duration: t.durationMin ?? DEFAULT_DURATION }));
+  // Every render: the hand-arranged slots still to come, plus the rest fitted into the
+  // free time left. `now` moves on while the sheet is open, so this keeps the plan current.
+  const current = refitPlan(arranged, toPlace, gaps, now);
+  // A drag works from the plan as it was when the drag started, even if a minute ticks
+  // over meanwhile, so moving a task back undoes its pushes
+  const dragStart = useRef<{ base: PlacedSlot[]; gaps: Interval[] } | null>(null);
+  const reflowed = (id: string, start: number) => {
+    const from = dragStart.current ?? { base: current, gaps };
+    return refitPlan(reflowPlan(from.base, id, start, from.gaps).placed, toPlace, from.gaps, now);
+  };
+  const plan = preview ? reflowed(preview.id, preview.start) : current;
   const placed = new Set(plan.map((p) => p.id));
   const leftOver = candidates.filter((t) => !placed.has(t.id));
   const title = (id: string) => candidates.find((t) => t.id === id)?.title ?? "";
@@ -75,14 +82,26 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
     }),
   ];
 
+  const onPreview = (id: string, start: number | null) => {
+    // The timeline ends every drag with a drop (a cancelled one drops it where it was),
+    // which clears the snapshot; the drop still needs it here
+    if (start === null) {
+      setPreview(null);
+      return;
+    }
+    if (!dragStart.current) dragStart.current = { base: current, gaps };
+    setPreview({ id, start });
+  };
+
   const drop = (id: string, start: number) => {
+    setArranged(reflowed(id, start));
+    dragStart.current = null;
     setPreview(null);
-    setArranged(reflowPlan(base, id, start, gaps).placed);
   };
 
   const remove = (id: string) => {
     setDropped((d) => [...d, id]);
-    setArranged((a) => a && a.filter((p) => p.id !== id));
+    setArranged((a) => a.filter((p) => p.id !== id));
   };
 
   const apply = async () => {
@@ -109,7 +128,7 @@ export default function FitSheet({ sheetId }: SheetProps<"fit-sheet">) {
           fixed={fixed}
           plan={plan.map((p) => ({ ...p, title: title(p.id) }))}
           now={now}
-          onPreview={(id, start) => setPreview(start === null ? null : { id, start })}
+          onPreview={onPreview}
           onDrop={drop}
           onRemove={remove}
         />
