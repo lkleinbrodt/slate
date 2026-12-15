@@ -37,3 +37,13 @@ uv run pytest            # includes an end-to-end MCP call over both ports
 On the phone (on Tailscale), Slate → Settings → Claude → Connect Claude opens `/setup`.
 In Claude: Settings → Connectors → Add custom connector, URL from that page, and a request
 header `Authorization` with the value shown. Connectors carry over to Claude Duet.
+
+## Hardening
+
+The unit (written by `deploy.sh`) applies the limits a user unit can enforce: seccomp
+syscall filter, no new privileges, no W+X memory, IPv4/IPv6/Unix sockets only, no
+namespaces, a 300 MB memory cap, and umask 077. It **cannot** hide the rest of the home
+directory: Ubuntu restricts unprivileged user namespaces, so `ProtectHome`, `BindPaths`,
+`PrivateTmp` and similar options are ignored or fail in user units (checked 2026-12-15).
+Real filesystem isolation would need a system unit (`DynamicUser=yes`, `StateDirectory=`,
+code in `/opt`), which needs sudo. Not done.
