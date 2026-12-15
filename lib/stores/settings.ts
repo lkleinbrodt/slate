@@ -4,6 +4,9 @@ import { DEFAULT_PLAN_MODEL } from "@/lib/voice/planDay/extract";
 import { DEFAULT_SCHEDULE, type ScheduleSettings } from "@/lib/logic/schedule";
 import { DEFAULT_THREEPIO_URL, type VoiceProvider } from "@/lib/voice/threepio";
 
+// The Slate MCP server on chewy, tailnet only (server/README.md)
+export const DEFAULT_CLAUDE_SYNC_URL = "https://chewy.tail77f3eb.ts.net:8450";
+
 import { create } from "zustand";
 
 type NotificationPermissionStatus = "undetermined" | "granted" | "denied";
@@ -32,6 +35,9 @@ interface SettingsState {
   // Whose voice the character speaks with: "pocket" is local on chewy, "fish" is cloud
   voiceProvider: VoiceProvider;
 
+  // Where Slate sends its data for Claude (docs/claude.md); "" = off
+  claudeSyncUrl: string;
+
   // Time slots (lib/logic/schedule.ts): when Slate may place tasks, and the work block
   // (weekdays) it keeps clear
   schedule: ScheduleSettings;
@@ -46,6 +52,7 @@ interface SettingsState {
   updateNightReviewSettings: (enabled: boolean, time: string) => Promise<void>;
   setNotificationPermissionStatus: (status: NotificationPermissionStatus) => void;
   updateThreepioUrl: (url: string) => Promise<void>;
+  updateClaudeSyncUrl: (url: string) => Promise<void>;
   updateVoiceCharacter: (id: string) => Promise<void>;
   updatePlanModel: (model: string) => Promise<void>;
   updateVoiceProvider: (provider: VoiceProvider) => Promise<void>;
@@ -75,6 +82,7 @@ const DEFAULT_SETTINGS = {
   voiceCharacter: null as string | null,
   planModel: DEFAULT_PLAN_MODEL,
   voiceProvider: "pocket" as VoiceProvider,
+  claudeSyncUrl: DEFAULT_CLAUDE_SYNC_URL,
   schedule: DEFAULT_SCHEDULE,
   workDayOff: null as string | null,
 };
@@ -99,6 +107,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       voiceCharacter,
       planModel,
       voiceProvider,
+      claudeSyncUrl,
       windowStart,
       windowEnd,
       workStart,
@@ -118,6 +127,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       repo.getSetting("voice_character"),
       repo.getSetting("voice_plan_model"),
       repo.getSetting("voice_provider"),
+      repo.getSetting("claude_sync_url"),
       repo.getSetting(SCHEDULE_KEYS.windowStart),
       repo.getSetting(SCHEDULE_KEYS.windowEnd),
       repo.getSetting(SCHEDULE_KEYS.workStart),
@@ -139,6 +149,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       voiceCharacter: voiceCharacter || DEFAULT_SETTINGS.voiceCharacter,
       planModel: planModel || DEFAULT_SETTINGS.planModel,
       voiceProvider: voiceProvider === "fish" ? "fish" : DEFAULT_SETTINGS.voiceProvider,
+      // An empty string is a saved "off"; only a missing setting gets the default
+      claudeSyncUrl: claudeSyncUrl ?? DEFAULT_SETTINGS.claudeSyncUrl,
       schedule: {
         ...DEFAULT_SCHEDULE,
         windowStart: windowStart || DEFAULT_SCHEDULE.windowStart,
@@ -190,6 +202,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setNotificationPermissionStatus: (status: NotificationPermissionStatus) => {
     set({ notificationPermissionStatus: status });
+  },
+
+  updateClaudeSyncUrl: async (url: string) => {
+    await repo.setSetting("claude_sync_url", url);
+    set({ claudeSyncUrl: url });
   },
 
   updateThreepioUrl: async (url: string) => {

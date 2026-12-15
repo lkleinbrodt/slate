@@ -49,6 +49,12 @@ export const listTodayTasks = (date: string) =>
     )
     // Due soonest first (undated last), then oldest: the order Today shows
     .orderBy(sql`due_date IS NULL`, tasks.dueDate, tasks.createdAt);
+// Tasks finished on or after a day (YYYY-MM-DD), for the Claude mirror (lib/logic/mirror.ts)
+export const listTasksCompletedSince = (date: string) =>
+  db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.status, "done"), gte(tasks.completedDate, date)));
 export const getTask = (id: string) =>
   db.select().from(tasks).where(eq(tasks.id, id)).get();
 

@@ -30,6 +30,7 @@ import { Text, View } from "react-native";
 import { VoiceSessionWatcher } from "@/components/voice/VoiceSessionWatcher";
 import { initializeDatabase } from "@/lib/db/connection";
 import { startWidgetSync } from "@/lib/services/widget";
+import { startMirrorSync } from "@/lib/services/mirror";
 import { useAppStore } from "@/lib/stores/appStore";
 import { useFonts } from "expo-font";
 import { useSettingsStore } from "@/lib/stores/settings";
@@ -69,6 +70,7 @@ export default function RootLayout() {
   useEffect(() => {
     let cleanupTimeStore: (() => void) | undefined;
     let stopWidgetSync: (() => void) | undefined;
+    let stopMirrorSync: (() => void) | undefined;
 
     const initialize = async () => {
       try {
@@ -83,6 +85,9 @@ export default function RootLayout() {
 
         // Mirror Today into the home/lock screen widget from here on
         stopWidgetSync = startWidgetSync();
+
+        // Send tasks and habits to the Slate MCP server so Claude can read them
+        stopMirrorSync = startMirrorSync();
 
         // Check notification permission status and reschedule notifications
         const permissionStatus = await getNotificationPermissionStatus();
@@ -106,6 +111,7 @@ export default function RootLayout() {
         cleanupTimeStore();
       }
       stopWidgetSync?.();
+      stopMirrorSync?.();
     };
   }, [loadSettings, initAppStore, initTimeStore]);
 

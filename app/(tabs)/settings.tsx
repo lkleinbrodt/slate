@@ -23,6 +23,7 @@ import { TimePickerButton, formatTime } from "@/components/TimePickerButton";
 import { TimePickerModal } from "@/components/TimePickerModal";
 import { ScheduleSettings } from "@/components/settings/ScheduleSettings";
 import { VoiceSettings } from "@/components/settings/VoiceSettings";
+import { ClaudeSettings } from "@/components/settings/ClaudeSettings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useTabBarSpace } from "@/components/TabBar";
@@ -286,6 +287,8 @@ export default function SettingsScreen() {
           <ScheduleSettings />
 
           <VoiceSettings />
+
+          <ClaudeSettings />
 
           <View>
             <SectionHeader title="About" />
