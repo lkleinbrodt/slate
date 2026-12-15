@@ -26,8 +26,8 @@ if [ -n "$(git -C "$HERE" status --porcelain -- .)" ]; then
 fi
 echo "deploying $(git -C "$HERE" rev-parse --short HEAD) from $HERE"
 
-mkdir -p "$DEST/data" "$HOME/.config/systemd/user"
-chmod 700 "$DEST/data"
+mkdir -p "$DEST/data" "$HOME/.config/slate-mcp" "$HOME/.config/systemd/user"
+chmod 700 "$DEST/data" "$HOME/.config/slate-mcp"
 rsync -a --delete --exclude .venv --exclude data --exclude .pytest_cache --exclude __pycache__ \
   --exclude tests "$HERE/" "$DEST/"
 (cd "$DEST" && uv sync -q --frozen --no-dev)
@@ -43,6 +43,24 @@ Environment=SLATE_MCP_PUBLIC_PORT=$PUBLIC_PORT
 Environment=SLATE_MCP_TAILNET_PORT=$TAILNET_PORT
 ExecStart=%h/srv/slate-mcp/.venv/bin/python -m slate_mcp.app
 Restart=on-failure
+
+# Hardening: /mcp is public (Cloudflare). A user unit can only use limits that don't need
+# namespaces: Ubuntu restricts unprivileged user namespaces, so ProtectHome, BindPaths,
+# PrivateTmp and the like are silently ignored or fail here (checked 2026-12-15). Hiding the
+# rest of the home dir needs a system unit; see server/README.md.
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @cpu-emulation @obsolete
+MemoryMax=300M
+TasksMax=64
 
 [Install]
 WantedBy=default.target
