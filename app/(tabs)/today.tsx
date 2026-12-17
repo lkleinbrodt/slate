@@ -137,6 +137,7 @@ export default function TodayScreen() {
 
         <View style={styles.sections}>
           <HabitsSection
+            date={currentDate}
             habits={dueHabits}
             offHabits={offHabits}
             completedIds={completedHabitIds}
