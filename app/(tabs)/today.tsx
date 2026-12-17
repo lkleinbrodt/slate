@@ -102,19 +102,17 @@ export default function TodayScreen() {
     ])
   );
 
-  // A little reward when the last habit or the last task of the day is done
-  const allHabitsDone =
-    dueHabits.length > 0 && completedDueHabits.length === dueHabits.length;
+  // A little reward when the last task of the day is done. The last habit has its own
+  // moment, once a day (HabitsSection, lib/logic/perfectDay.ts).
   const allTasksDone =
     todayTasks.length > 0 && completedTodayTasks.length === todayTasks.length;
-  const previous = useRef({ allHabitsDone, allTasksDone });
+  const previous = useRef(allTasksDone);
   useEffect(() => {
-    const before = previous.current;
-    if ((allHabitsDone && !before.allHabitsDone) || (allTasksDone && !before.allTasksDone)) {
+    if (allTasksDone && !previous.current) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-    previous.current = { allHabitsDone, allTasksDone };
-  }, [allHabitsDone, allTasksDone]);
+    previous.current = allTasksDone;
+  }, [allTasksDone]);
 
   return (
     <Screen>
