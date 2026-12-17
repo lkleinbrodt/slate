@@ -13,6 +13,8 @@ import {
   summarize,
 } from "@/lib/logic/backup";
 import { Card } from "@/components/ui/Card";
+import { resyncAfterRestore } from "@/lib/services/calendarSync";
+import { useTimeStore } from "@/lib/stores/timeStore";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Radius } from "@/constants/theme";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -78,6 +80,11 @@ export function DataSettings() {
                 Alert.alert("Couldn't import", `Nothing was changed.\n\n${e instanceof Error ? e.message : e}`);
                 return;
               }
+              // The backup's calendar event ids may point at nothing on this phone;
+              // write the upcoming slots out again before reconcile reads them as deleted
+              await resyncAfterRestore(useTimeStore.getState().getCurrentDate()).catch((e) =>
+                console.warn("Calendar resync after import failed:", e)
+              );
               // Every store, the widget, notifications and the calendar start over from
               // the restored data
               Alert.alert("Imported", "Slate will restart now.", [

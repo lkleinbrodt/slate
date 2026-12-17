@@ -15,6 +15,8 @@ import { storage } from "@/lib/logic/rollover";
 import { resetDatabase } from "./mocks/db-connection";
 import { resetStorage } from "./mocks/kv-store";
 import { insertHabit, insertTask } from "./helpers";
+import { fake } from "./mocks/calendar";
+import { reconcile, resyncAfterRestore } from "@/lib/services/calendarSync";
 
 export async function run() {
   await testRoundTrip();
@@ -22,6 +24,7 @@ export async function run() {
   await testBadRowRollsBack();
   testRejectsWhatIsNotABackup();
   await testOlderBackupImports();
+  await testRestoreOnAnotherPhoneKeepsSlots();
 }
 
 async function seed() {
@@ -124,4 +127,31 @@ async function testOlderBackupImports() {
   assert.strictEqual(habit.days, null);
   assert.strictEqual(db.select().from(tasks).all()[0].repeatRule, null);
   assert.strictEqual(await storage.getItem("last_processed_date"), null);
+}
+
+// Restored on another phone: the backup's event ids point at nothing there. Without the
+// resync, the first reconcile read that as "deleted in Calendar" and took the time away.
+async function testRestoreOnAnotherPhoneKeepsSlots() {
+  resetDatabase();
+  resetStorage();
+  fake.reset();
+  const today = "2024-08-12";
+  await insertTask({ id: "slot", title: "Dentist", scheduledFor: today, startTime: "16:00", durationMin: 45, calendarEventId: "old-phone-1" });
+  await insertTask({ id: "later", title: "Taxes", scheduledFor: "2024-08-14", startTime: "09:30", calendarEventId: "old-phone-2" });
+  await insertTask({ id: "past", title: "Old", scheduledFor: "2024-08-01", startTime: "10:00", calendarEventId: "old-phone-3" });
+  const backup = await buildBackup();
+
+  resetDatabase();
+  await restoreBackup(backup); // the new phone's calendar is empty
+  await resyncAfterRestore(today);
+  await reconcile(today);
+
+  const byId = Object.fromEntries(db.select().from(tasks).all().map((t) => [t.id, t]));
+  assert.strictEqual(byId.slot.startTime, "16:00", "today's slot survives");
+  assert.strictEqual(byId.later.startTime, "09:30", "a later slot survives");
+  for (const id of ["slot", "later"]) {
+    assert.ok(fake.slate.has(byId[id].calendarEventId!), `${id} has a real event again`);
+  }
+  assert.strictEqual(fake.slate.get(byId.slot.calendarEventId!)!.title, "Dentist");
+  assert.strictEqual(fake.slate.size, 2, "past days are left alone");
 }
