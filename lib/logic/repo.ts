@@ -111,6 +111,12 @@ export const skipTaskForToday = (id: string, tomorrowDate: string) =>
 // Tasks with an event in the "Slate" calendar (lib/services/calendarSync.ts)
 export const listTasksWithEvents = () =>
   db.select().from(tasks).where(sql`calendar_event_id IS NOT NULL`);
+/** Open tasks with a time slot on `today` or later */
+export const listOpenSlotsFrom = (today: string) =>
+  db
+    .select()
+    .from(tasks)
+    .where(sql`status = 'open' AND start_time IS NOT NULL AND scheduled_for >= ${today}`);
 // `date` is the app's logical day (respecting day start), not the UTC date.
 // A repeating task spawns its next instance, due that many days after `date`
 // (not after the day it was planned for, so a late or early finish shifts the

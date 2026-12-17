@@ -53,6 +53,20 @@ async function writeTask(taskId: string) {
   }
 }
 
+/**
+ * After a backup is imported: write every upcoming slot's event again. The backup's
+ * event ids come from the phone it was made on; on another phone (or after the events
+ * were deleted) they point at nothing, and `reconcile` would read a missing event as
+ * "deleted in Calendar" and take the task's time away. `saveEvent` makes a new event
+ * when the id is gone and updates it when it's still there.
+ */
+export function resyncAfterRestore(today: string): Promise<void> {
+  return serial(async () => {
+    if (!(await cal.hasAccess())) return;
+    for (const task of await repo.listOpenSlotsFrom(today)) await writeTask(task.id);
+  });
+}
+
 /** Fire-and-forget version for store actions */
 export function syncTaskSoon(taskId: string) {
   syncTask(taskId).catch((err) => console.error("Calendar sync failed", err));

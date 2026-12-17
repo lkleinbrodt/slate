@@ -47,6 +47,8 @@ const icons = {
   listChecks: require("phosphor-react-native/lib/commonjs/icons/ListChecks").ListChecksIcon,
   database: require("phosphor-react-native/lib/commonjs/icons/Database").DatabaseIcon,
   microphone: require("phosphor-react-native/lib/commonjs/icons/Microphone").MicrophoneIcon,
+  export: require("phosphor-react-native/lib/commonjs/icons/Export").ExportIcon,
+  download: require("phosphor-react-native/lib/commonjs/icons/DownloadSimple").DownloadSimpleIcon,
 } satisfies Record<string, PhosphorIcon>;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
