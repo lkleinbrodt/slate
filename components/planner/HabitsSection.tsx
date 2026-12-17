@@ -18,10 +18,14 @@ import { Icon } from "@/components/ui/Icon";
 import { Radius } from "@/constants/theme";
 import { habitDaysLabel } from "@/lib/logic/habitDays";
 import { useTheme } from "@/hooks/use-theme";
+import { usePerfectDayMoment } from "@/hooks/use-perfect-day-moment";
+import { PerfectDayBurst } from "./PerfectDayBurst";
 
 type Hint = "dont-miss" | "make-up" | null;
 
 interface HabitsSectionProps {
+  /** Today's logical date, YYYY-MM-DD */
+  date: string;
   /** Habits due today: the grid, the count and Perfect Day */
   habits: Habit[];
   /** Active habits not due today: can still be done as a bonus */
@@ -33,6 +37,7 @@ interface HabitsSectionProps {
 }
 
 export const HabitsSection: React.FC<HabitsSectionProps> = ({
+  date,
   habits,
   offHabits,
   completedIds,
@@ -44,6 +49,8 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
   const doneCount = habits.filter((h) => completedIds.has(h.id)).length;
   const isPerfect = habits.length > 0 && doneCount === habits.length;
   const hasAny = habits.length + offHabits.length > 0;
+  // Checking off the day's last habit plays the moment once (lib/logic/perfectDay.ts)
+  const burst = usePerfectDayMoment(date, isPerfect, doneCount);
 
   // Pair habits into rows of two for the grid
   const rows: Habit[][] = [];
@@ -102,6 +109,11 @@ export const HabitsSection: React.FC<HabitsSectionProps> = ({
                   </ThemedText>
                 </View>
               </Card>
+              {burst !== null && (
+                <View pointerEvents="none" style={styles.burst}>
+                  <PerfectDayBurst key={burst} size={56} />
+                </View>
+              )}
             </Animated.View>
           )}
           {rows.map((row) => (
@@ -213,6 +225,16 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   perfectText: { flex: 1, gap: 2 },
+  // Over the sunrise: the card's padding, the illustration's width
+  burst: {
+    position: "absolute",
+    left: 16,
+    top: 0,
+    bottom: 0,
+    width: 56,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   none: { paddingHorizontal: 4 },
   off: { gap: 6, marginTop: 4 },
   offLabel: { paddingHorizontal: 4 },
