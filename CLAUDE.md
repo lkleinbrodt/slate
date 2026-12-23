@@ -1,6 +1,6 @@
 # Slate
 
-Personal local-first iOS to-do + habit app (Expo SDK 54, expo-router, drizzle over
+Personal local-first iOS to-do + habit app (Expo SDK 58, expo-router, drizzle over
 expo-sqlite). No backend and no env vars; the one secret is an OpenRouter key in the phone's
 Keychain (voice). Read `README.md` (concepts, shipping) and `docs/architecture.md` (layout,
 day/rollover logic, migrations) before changing logic.
@@ -43,4 +43,9 @@ says so. Then `git fetch && git merge --ff-only origin/main` locally.
   in `app.json` (runtimeVersion policy is `appVersion`, so OTAs only reach builds of the
   same version) and rebuild on the Mac **airlandon**. Builds, Xcode and Apple credentials
   can't be done here; hand Landon the command. See user skill `expo-eas-linux`.
+- **Xcode 27 needs Expo SDK 58+** (upgraded 2026-12-23, version 1.2.0): older SDKs build but
+  quit at launch. `react-native-worklets` is pinned to the version SDK 58 expects; a newer one
+  breaks the build.
+- **A simulator build pushes to the real Claude mirror** (`lib/services/mirror.ts`) as soon as
+  it opens, replacing the phone's snapshot. Block or change the sync URL before opening one.
 - Never edit a shipped migration in `lib/db/migrations.ts`; append a new one.
