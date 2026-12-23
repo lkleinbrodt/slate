@@ -1,4 +1,4 @@
-import { ActivityIndicator, AppState, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import React, { useEffect, useRef } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 
@@ -27,7 +27,7 @@ export default function VoiceScreen() {
   const messages = useVoiceStore((s) => s.messages);
   const muted = useVoiceStore((s) => s.muted);
   const startError = useVoiceStore((s) => s.startError);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   const who = name ?? (session?.character ? session.character[0].toUpperCase() + session.character.slice(1) : "your call");
   const status = session?.status;

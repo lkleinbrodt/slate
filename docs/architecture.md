@@ -4,7 +4,7 @@ Single-user iOS app. No backend: all data lives in SQLite on the device.
 
 ## Stack
 
-Expo SDK 54 (expo-router tabs), React Native 0.81, zustand, drizzle-orm over
+Expo SDK 58 (expo-router tabs), React Native 0.88, zustand, drizzle-orm over
 expo-sqlite, dayjs, react-native-reanimated, expo-notifications. OTA updates via
 EAS (`runtimeVersion` policy `appVersion`).
 
