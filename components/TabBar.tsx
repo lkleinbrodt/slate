@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Motion, Radius, shadow } from "@/constants/theme";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { PressableScale, haptic } from "@/components/ui/PressableScale";
 import React from "react";
 import { SheetManager } from "react-native-actions-sheet";
@@ -30,7 +30,7 @@ export function useTabBarSpace() {
   return BAR_HEIGHT + Math.max(insets.bottom, 12) + 24;
 }
 
-export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const routes = state.routes;
@@ -48,14 +48,14 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
     const { options } = descriptors[route.key];
     const label = (options.title ?? route.name) as string;
     const onPress = () => {
-      const event = navigation.emit({
+      const event = emitter.emit({
         type: "tabPress",
         target: route.key,
         canPreventDefault: true,
       });
       if (!focused && !event.defaultPrevented) {
         haptic("selection");
-        navigation.navigate(route.name, route.params);
+        navigateToTab(route.key);
       }
     };
     return (
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: Radius.pill,
   },
   label: {

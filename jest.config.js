@@ -2,13 +2,22 @@
 // the same stand-ins for native pieces as the logic tests (scripts/run-tests.js).
 // They render in Node, so they check what's on screen and what a tap does, not looks,
 // gestures or animation; those still need the simulator.
+const path = require("node:path");
+
 process.env.TZ = process.env.TZ || "America/Los_Angeles";
 
 // The app has no babel.config.js (Metro falls back to babel-preset-expo), so name it here
 const expoPreset = require.resolve("babel-preset-expo", { paths: [require.resolve("expo/package.json")] });
 
+// npm nests expo-modules-core inside expo; other Expo packages import it from the top level
+const modulesCore = path.dirname(
+  require.resolve("expo-modules-core/package.json", { paths: [path.dirname(require.resolve("expo/package.json"))] })
+);
+
 module.exports = {
   preset: "jest-expo/ios",
+  // Picks the reanimated and worklets files that run without the native modules
+  resolver: "react-native-reanimated/jest/resolver.js",
   transform: {
     "\\.[jt]sx?$": [
       "babel-jest",
@@ -25,6 +34,11 @@ module.exports = {
     "<rootDir>/tests/ui/setup.tsx",
   ],
   moduleNameMapper: {
+    // gesture-handler's hookup to the UI thread; its web version does nothing
+    "/installUIRuntimeBindings$":
+      "<rootDir>/node_modules/react-native-gesture-handler/src/handlers/gestures/installUIRuntimeBindings.web.ts",
+    "^expo-modules-core$": modulesCore,
+    "^expo-modules-core/(.*)$": `${modulesCore}/$1`,
     // Its package.json "exports" hides these paths; Metro reads them from disk anyway
     "^phosphor-react-native/lib/(.*)$": "<rootDir>/node_modules/phosphor-react-native/lib/$1",
     "^expo-sqlite/kv-store$": "<rootDir>/tests/mocks/kv-store.ts",

@@ -154,8 +154,10 @@ target (merged late from the `widgets` branch) and needs one more build, after w
   124.0.6-daily.2, async-storage 3.1.1, background-timer 2.4.1, get-random-values 1.11.0.
   The media manager is what does iOS audio routing (speaker, AirPods); the transport can't
   run without one.
-- **No Daily config plugin.** Its versions for SDK 54 are old and the current ones need SDK
-  55; on iOS (no screen share) all it does is add the microphone and camera strings, which
+  Since the SDK 58 upgrade (1.2.0, 2026-12-23): client-js 1.20.0, media manager 0.0.3,
+  small-webrtc-transport 1.9.0, daily-js 0.90.0, webrtc 155.0.1-daily.1. Async-storage stays
+  at 3.1.1 (it's excluded from `expo install`, which would downgrade it).
+- **No Daily config plugin.** On iOS (no screen share) all it does is add the microphone and camera strings, which
   `app.json` sets itself.
 - `expo-secure-store` (the key) and `expo-calendar` (unused until the last step).
 - `NSMicrophoneUsageDescription`, calendar usage strings, `UIBackgroundModes: audio`.

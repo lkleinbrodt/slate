@@ -1,5 +1,6 @@
-import { act } from "@testing-library/react-native";
+import { act, render } from "@testing-library/react-native";
 import { ActionSheetIOS, Alert } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useAppStore } from "@/lib/stores/appStore";
 import { useTimeStore } from "@/lib/stores/timeStore";
@@ -21,6 +22,9 @@ export async function freshApp() {
   useTimeStore.setState({ currentDate: TODAY });
   await app().init();
 }
+
+/** Render inside the root view the app has in app/_layout.tsx, which gestures need */
+export const show = (screen: React.ReactElement) => render(<GestureHandlerRootView>{screen}</GestureHandlerRootView>);
 
 /** Let taps finish saving, and rows finish closing and settling */
 export const settle = (ms = 0) =>

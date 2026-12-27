@@ -16,7 +16,7 @@ jest.mock("expo-file-system", () => {
       this.uri = parts.join("/");
     }
     create() {}
-    write(text: string) {
+    writeSync(text: string) {
       mockDisk.files.set(this.uri, text);
     }
     async text() {
@@ -44,11 +44,11 @@ afterEach(() => {
 const titles = async () => (await repo.listAllTasks()).map((t) => t.title);
 
 test("export, lose things, import: they're back, but only after saying yes", async () => {
-  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" });
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
   await app().createTask({ title: "Paint café 🎨", notes: 'say "hi"\nthen go' });
   await app().createHabit({ title: "Read", days: "1,3" });
-  render(<DataSettings />);
-  fireEvent.press(screen.getByText("Export"));
+  await render(<DataSettings />);
+  await fireEvent.press(screen.getByText("Export"));
   await settle();
   const file = (share.mock.calls[0][0] as { url: string }).url;
   expect(file).toMatch(new RegExp(`slate-backup-${TODAY}\\.json$`));
@@ -58,12 +58,12 @@ test("export, lose things, import: they're back, but only after saying yes", asy
   mockDisk.picked = file;
 
   answerAlert("Cancel");
-  fireEvent.press(screen.getByText("Import"));
+  await fireEvent.press(screen.getByText("Import"));
   await settle();
   expect(await titles()).toEqual(["Added since"]);
 
   answerAlert("Replace");
-  fireEvent.press(screen.getByText("Import"));
+  await fireEvent.press(screen.getByText("Import"));
   await settle();
   await app().refreshData();
   expect(app().slateTasks).toMatchObject([{ title: "Paint café 🎨", notes: 'say "hi"\nthen go' }]);
@@ -73,14 +73,14 @@ test("export, lose things, import: they're back, but only after saying yes", asy
 test("the wrong file, or backing out of the picker, changes nothing", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   await app().createTask({ title: "Keep me" });
-  render(<DataSettings />);
-  fireEvent.press(screen.getByText("Import")); // cancelled
+  await render(<DataSettings />);
+  await fireEvent.press(screen.getByText("Import")); // cancelled
   await settle();
   expect(alert).not.toHaveBeenCalled();
 
   mockDisk.files.set("photo.json", '{"some":"other app"}');
   mockDisk.picked = "photo.json";
-  fireEvent.press(screen.getByText("Import"));
+  await fireEvent.press(screen.getByText("Import"));
   await settle();
   expect(alert).toHaveBeenCalledWith("Couldn't import", "That file isn't a Slate backup.");
   expect(await titles()).toEqual(["Keep me"]);

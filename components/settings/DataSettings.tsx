@@ -37,7 +37,7 @@ export function DataSettings() {
       const backup = await buildBackup();
       const file = new File(Paths.cache, backupFileName(backup));
       file.create({ overwrite: true });
-      file.write(JSON.stringify(backup));
+      file.writeSync(JSON.stringify(backup));
       // The share sheet has Save to Files, AirDrop, Mail and so on
       await Share.share({ url: file.uri, title: backupFileName(backup) });
     } catch (e) {

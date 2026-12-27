@@ -1,5 +1,5 @@
 // Planning the day around the calendar, and fixing a past day from its sheet
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { SheetManager } from "react-native-actions-sheet";
 
 import { DayDetailsModal } from "@/components/history/DayDetailsModal";
@@ -10,7 +10,7 @@ import { useCalendarStore } from "@/lib/stores/calendarStore";
 
 import { completeHabitOn, insertHabit, insertHabitHistory } from "../helpers";
 import { fake } from "../mocks/calendar";
-import { app, freshApp, settle, TODAY } from "./helpers";
+import { app, freshApp, settle, show, TODAY } from "./helpers";
 
 beforeEach(freshApp);
 afterEach(() => jest.useRealTimers());
@@ -27,10 +27,10 @@ test("Fit these in: around work, a meeting and a task that has its time", async 
   const untimed = await app().createTask({ title: "Email Sam", scheduledFor: TODAY, durationMin: 30 });
   const tooLong = await app().createTask({ title: "Clean garage", scheduledFor: TODAY, durationMin: 240 });
 
-  render(<FitSheet sheetId="fit-sheet" />);
+  await show(<FitSheet sheetId="fit-sheet" />);
   await settle();
   expect(screen.getByText(/Clean garage/)).toBeTruthy(); // named as not fitting
-  fireEvent.press(screen.getByText("Schedule 2"));
+  await fireEvent.press(screen.getByText("Schedule 2"));
   await settle();
 
   expect(SheetManager.hide).toHaveBeenCalledWith("fit-sheet");
@@ -57,14 +57,14 @@ test("a past day's sheet: check off what was forgotten", async () => {
   await completeHabitOn(soda.id, "2024-07-02"); // slipped
   await app().refreshData();
 
-  render(<DayDetailsModal sheetId="day-details-sheet" payload={{ date: "2024-07-02" }} />);
+  await show(<DayDetailsModal sheetId="day-details-sheet" payload={{ date: "2024-07-02" }} />);
   await settle();
   expect(screen.getByText("0 of 2")).toBeTruthy();
-  fireEvent.press(screen.getByText("Read"));
+  await fireEvent.press(screen.getByText("Read"));
   await settle();
   expect(screen.getByText("1 of 2")).toBeTruthy();
   expect(app().habitBaseStreaks[read.id].streak).toBe(1);
-  fireEvent.press(screen.getByText("No soda"));
+  await fireEvent.press(screen.getByText("No soda"));
   await settle();
   expect(screen.getByText("A perfect day")).toBeTruthy();
   expect((await repo.getDaySnapshot("2024-07-02", TODAY)).isPerfectDay).toBe(true);

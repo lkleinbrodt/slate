@@ -5,7 +5,7 @@
  * Slate reads every calendar on the phone and writes only to its own, "Slate", which it
  * creates the first time it needs it.
  */
-import * as Calendar from "expo-calendar";
+import * as Calendar from "expo-calendar/legacy";
 import * as repo from "@/lib/logic/repo";
 
 export type CalendarAccess = "granted" | "denied" | "undetermined";

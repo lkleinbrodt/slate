@@ -12,29 +12,29 @@ afterEach(() => jest.useRealTimers());
 
 type Payload = NonNullable<React.ComponentProps<typeof AddEditModal>["payload"]>;
 async function open(payload: Payload) {
-  render(<AddEditModal sheetId="add-edit-modal" payload={payload} />);
+  await render(<AddEditModal sheetId="add-edit-modal" payload={payload} />);
   await settle();
 }
 const type = (text: string) => fireEvent.changeText(screen.getByPlaceholderText("What needs doing?"), text);
 
 test("adding several in a row: each lands once and the form starts over", async () => {
   await open({ mode: "add" });
-  type("  Paint fence ");
-  fireEvent.changeText(screen.getByPlaceholderText("Add a note"), "north side");
+  await type("  Paint fence ");
+  await fireEvent.changeText(screen.getByPlaceholderText("Add a note"), "north side");
   // Return and the button at once, as a hurried thumb does
-  fireEvent(screen.getByPlaceholderText("What needs doing?"), "submitEditing");
-  fireEvent.press(screen.getByText("Add task"));
+  await fireEvent(screen.getByPlaceholderText("What needs doing?"), "submitEditing");
+  await fireEvent.press(screen.getByText("Add task"));
   await settle();
   expect(screen.getByText('Added "Paint fence" to the Slate')).toBeTruthy();
   expect(screen.getByPlaceholderText("What needs doing?").props.value).toBe("");
   expect(screen.getByPlaceholderText("Add a note").props.value).toBe("");
 
-  fireEvent.press(screen.getByText("Add task")); // nothing typed
-  type("   ");
-  fireEvent.press(screen.getByText("Add task"));
+  await fireEvent.press(screen.getByText("Add task")); // nothing typed
+  await type("   ");
+  await fireEvent.press(screen.getByText("Add task"));
   await settle();
-  type("Buy paint");
-  fireEvent.press(screen.getByText("Add task"));
+  await type("Buy paint");
+  await fireEvent.press(screen.getByText("Add task"));
   await settle();
   const saved = await repo.listAllTasks();
   expect(saved.map((t) => [t.title, t.notes])).toEqual([["Paint fence", "north side"], ["Buy paint", null]]);
@@ -42,11 +42,11 @@ test("adding several in a row: each lands once and the form starts over", async 
 
 test("adding a task for today without a time", async () => {
   await open({ mode: "add" });
-  type("Buy milk");
-  fireEvent.press(screen.getByText("Today"));
+  await type("Buy milk");
+  await fireEvent.press(screen.getByText("Today"));
   await settle();
-  fireEvent.press(screen.getByText("No time"));
-  fireEvent.press(screen.getByText("Add task"));
+  await fireEvent.press(screen.getByText("No time"));
+  await fireEvent.press(screen.getByText("Add task"));
   await settle();
   expect(screen.getByText('Added "Buy milk" to Today')).toBeTruthy();
   expect(app().todayTasks[0]).toMatchObject({ scheduledFor: TODAY, startTime: null });
@@ -54,16 +54,16 @@ test("adding a task for today without a time", async () => {
 
 test("a task on certain weekdays starts on the first of them", async () => {
   await open({ mode: "add" });
-  type("Take out bins");
+  await type("Take out bins");
   chooseInMenu("Certain weekdays…");
-  fireEvent.press(screen.getByText("Repeat"));
+  await fireEvent.press(screen.getByText("Repeat"));
   // It starts with today's weekday (Wednesday); swap it for Monday and Thursday
-  fireEvent.press(screen.getByLabelText("Every Wed")); // the only one: must stay on
+  await fireEvent.press(screen.getByLabelText("Every Wed")); // the only one: must stay on
   expect(screen.getByLabelText("Every Wed")).toBeSelected();
-  fireEvent.press(screen.getByLabelText("Every Mon"));
-  fireEvent.press(screen.getByLabelText("Every Thu"));
-  fireEvent.press(screen.getByLabelText("Every Wed"));
-  fireEvent.press(screen.getByText("Add task"));
+  await fireEvent.press(screen.getByLabelText("Every Mon"));
+  await fireEvent.press(screen.getByLabelText("Every Thu"));
+  await fireEvent.press(screen.getByLabelText("Every Wed"));
+  await fireEvent.press(screen.getByText("Add task"));
   await settle();
   expect((await repo.listAllTasks())[0]).toMatchObject({
     repeatRule: "weekdays:1,4", scheduledFor: "2024-07-04", dueDate: "2024-07-04",
@@ -74,9 +74,9 @@ test("editing: starts from what's saved, and clearing a field clears it", async 
   const task = await app().createTask({ title: "File taxes", notes: "ask Sam", dueDate: "2024-07-20" });
   await open({ mode: "edit", type: "task", itemId: task.id });
   expect(screen.getByDisplayValue("File taxes")).toBeTruthy();
-  fireEvent.changeText(screen.getByDisplayValue("ask Sam"), "");
-  fireEvent.press(screen.getByLabelText(/^Clear Due/));
-  fireEvent.press(screen.getByText("Save changes"));
+  await fireEvent.changeText(screen.getByDisplayValue("ask Sam"), "");
+  await fireEvent.press(screen.getByLabelText(/^Clear Due/));
+  await fireEvent.press(screen.getByText("Save changes"));
   await settle();
   expect(await repo.getTask(task.id)).toMatchObject({ title: "File taxes", notes: null, dueDate: null, scheduledFor: null });
   expect(SheetManager.hide).toHaveBeenCalledWith("add-edit-modal");
@@ -85,19 +85,19 @@ test("editing: starts from what's saved, and clearing a field clears it", async 
 test("fixing a typo in a timed task leaves its time alone", async () => {
   const task = await app().createTask({ title: "Dentits", scheduledFor: TODAY, startTime: "15:15", durationMin: 45 });
   await open({ mode: "edit", type: "task", itemId: task.id });
-  type("Dentist");
-  fireEvent.press(screen.getByText("Save changes"));
+  await type("Dentist");
+  await fireEvent.press(screen.getByText("Save changes"));
   await settle();
   expect(await repo.getTask(task.id)).toMatchObject({ title: "Dentist", startTime: "15:15", durationMin: 45, scheduledFor: TODAY });
 });
 
 test("a habit to avoid, weekdays only", async () => {
   await open({ mode: "add", type: "habit" });
-  fireEvent.press(screen.getByText("Avoid it"));
-  fireEvent.changeText(screen.getByPlaceholderText("What will you stay away from?"), "No soda");
-  fireEvent.press(screen.getByLabelText("Every Sun"));
-  fireEvent.press(screen.getByLabelText("Every Sat"));
-  fireEvent.press(screen.getByText("Add habit"));
+  await fireEvent.press(screen.getByText("Avoid it"));
+  await fireEvent.changeText(screen.getByPlaceholderText("What will you stay away from?"), "No soda");
+  await fireEvent.press(screen.getByLabelText("Every Sun"));
+  await fireEvent.press(screen.getByLabelText("Every Sat"));
+  await fireEvent.press(screen.getByText("Add habit"));
   await settle();
   expect(app().activeHabits[0]).toMatchObject({ title: "No soda", kind: "avoid", days: "1,2,3,4,5" });
 });
@@ -106,11 +106,11 @@ test("deleting asks first", async () => {
   const task = await app().createTask({ title: "Old idea" });
   await open({ mode: "edit", type: "task", itemId: task.id });
   answerAlert("Cancel");
-  fireEvent.press(screen.getByText("Delete task"));
+  await fireEvent.press(screen.getByText("Delete task"));
   await settle();
   expect(app().slateTasks).toHaveLength(1);
   answerAlert("Delete");
-  fireEvent.press(screen.getByText("Delete task"));
+  await fireEvent.press(screen.getByText("Delete task"));
   await settle();
   expect(app().slateTasks).toHaveLength(0);
 });
