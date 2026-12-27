@@ -5,11 +5,15 @@ if (process.features && process.features.typescript && !process.env.SLATE_TEST_C
   const { spawnSync } = require("child_process");
   const result = spawnSync(
     process.execPath,
-    ["--no-experimental-strip-types", __filename],
+    ["--no-experimental-strip-types", __filename, ...process.argv.slice(2)],
     { stdio: "inherit", env: { ...process.env, SLATE_TEST_CHILD: "1" } }
   );
   process.exit(result.status ?? 1);
 }
+
+// Slate's day logic is all local time: run in Landon's zone (with DST), not the
+// machine's (chewy is on UTC, where a UTC/local mix-up would pass). Override with TZ=...
+process.env.TZ = process.env.TZ || "America/Los_Angeles";
 
 const fs = require("fs");
 const path = require("path");
@@ -73,9 +77,11 @@ async function runTest(file) {
     console.log("No tests directory found. Skipping.");
     return;
   }
+  // `npm run test:logic -- rollover` runs only the files whose name contains "rollover"
+  const only = process.argv[2] ?? "";
   const entries = fs
     .readdirSync(testsDir)
-    .filter((file) => file.endsWith(".test.ts"))
+    .filter((file) => file.endsWith(".test.ts") && file.includes(only))
     .sort();
   for (const file of entries) {
     const fullPath = path.join(testsDir, file);

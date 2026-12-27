@@ -22,6 +22,9 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 // Everything below runs inside one synchronous transaction per day, so a crash
 // mid-rollover can't leave a day half-finalized. (drizzle's SQLite transactions
 // are synchronous; an async callback would commit before its awaits finish.)
+//
+// A day can be finalized twice: again after a crash, or after the day went backwards and
+// more got done in it. The second time updates what was recorded.
 function finalizeDay(tx: Tx, day: string) {
   console.log(`Finalizing history for day: ${day}`);
 
@@ -51,7 +54,10 @@ function finalizeDay(tx: Tx, day: string) {
         completed: habitMet(h, completedIds.has(h.id)),
         due: isDueOn(h, day),
       })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [habitHistory.date, habitHistory.habitId],
+        set: { completed: habitMet(h, completedIds.has(h.id)) },
+      })
       .run();
   }
 
@@ -75,7 +81,10 @@ function finalizeDay(tx: Tx, day: string) {
         planned: true,
         completed: t.completedDate === day,
       })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [taskHistory.date, taskHistory.taskId],
+        set: { completed: t.completedDate === day },
+      })
       .run();
   }
 
@@ -99,7 +108,10 @@ function finalizeDay(tx: Tx, day: string) {
         planned: false,
         completed: true,
       })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [taskHistory.date, taskHistory.taskId],
+        set: { completed: true },
+      })
       .run();
   }
 
@@ -147,7 +159,7 @@ async function runRollover(nowLocalDate: string) {
   // The day went backwards (flew west across the day start, or the clock was set back).
   // Tasks already carried to the later day would sit in the future and drop out of
   // Today, so bring them back, and restart from today so the next forward rollover
-  // finalizes it (history inserts ignore duplicates).
+  // finalizes it again (which updates the history already written).
   if (nowLocalDate < lastProcessedDate) {
     const later = lastProcessedDate;
     db.transaction((tx) => {
@@ -179,8 +191,8 @@ async function runRollover(nowLocalDate: string) {
     });
 
     // Lives in a separate KV database, so it can't join the transaction. If
-    // we crash before this write, re-running the day is harmless: history
-    // inserts ignore duplicates and its open tasks have already moved on.
+    // we crash before this write, re-running the day is harmless: it writes the
+    // same history again and its open tasks have already moved on.
     lastProcessedDate = nextDay;
     await storage.setItem("last_processed_date", lastProcessedDate);
   }
