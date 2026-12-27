@@ -9,7 +9,9 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node scripts/run-tests.js",
+    "test": "npm run test:logic && npm run test:ui",
+    "test:logic": "node scripts/run-tests.js",
+    "test:ui": "jest --maxWorkers=2",
     "update": "bash scripts/ota-update.sh",
     "postinstall": "patch-package"
   },
@@ -68,13 +70,18 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^13.3.3",
     "@types/better-sqlite3": "^7.6.13",
+    "@types/jest": "^29.5.14",
     "@types/react": "~19.1.0",
     "better-sqlite3": "^12.3.0",
     "drizzle-kit": "^0.18.1",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "jest": "~29.7.0",
+    "jest-expo": "~54.0.0",
     "patch-package": "^8.0.1",
+    "react-test-renderer": "^19.1.0",
     "typescript": "~5.9.2"
   },
   "private": true
