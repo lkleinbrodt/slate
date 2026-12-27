@@ -50,6 +50,7 @@ export async function run() {
     testLateNightCountsForTheDayBefore,
     testAwayForDays,
     testRedoingADayAfterFlyingWest,
+    testUndoingInTheSecondGo,
     testMovingTheDayStartLater,
     testDaylightSaving,
     testUndoRemovesNextOnesCalendarEvent,
@@ -183,6 +184,36 @@ async function testRedoingADayAfterFlyingWest() {
     day.habits.map((h) => [h.habit.title, h.isCompleted]).sort(),
     [["No soda", false], ["Read", true]]
   );
+}
+
+// The reverse: ticked in the first go, unticked in the second. A task not planned for the
+// day and a bonus habit have no reason to be in its history any more.
+async function testUndoingInTheSecondGo() {
+  const adhoc = await insertTask({ title: "Adhoc", scheduledFor: null });
+  const planned = await insertTask({ title: "Planned", scheduledFor: "2024-07-10" });
+  const postponed = await insertTask({ title: "Postponed", scheduledFor: "2024-07-10" });
+  const kept = await insertTask({ title: "Kept", scheduledFor: null });
+  const createdAt = "2024-06-01T12:00:00.000Z";
+  const daily = await insertHabit({ title: "Read", createdAt });
+  const bonus = await insertHabit({ title: "Gym", days: "1", createdAt }); // the 10th is a Wednesday
+  const ids = [adhoc.id, planned.id, postponed.id];
+  await processRollover("2024-07-10");
+  for (const id of [...ids, kept.id]) await repo.completeTask(id, "2024-07-10");
+  for (const h of [daily, bonus]) await repo.completeHabitToday(h.id, "2024-07-10");
+  await processRollover("2024-07-11");
+  await processRollover("2024-07-10");
+  for (const id of ids) await repo.undoCompleteTask(id);
+  await repo.planTaskFor(postponed.id, "2024-07-20");
+  for (const h of [daily, bonus]) await repo.undoHabitToday(h.id, "2024-07-10");
+  await processRollover("2024-07-11");
+
+  const day = await repo.getDaySnapshot("2024-07-10", "2024-07-11");
+  assert.deepEqual(
+    day.tasks.map((t) => [t.task.title, t.isCompleted]).sort(),
+    [["Kept", true], ["Planned", false], ["Postponed", false]]
+  );
+  const habits = await repo.listHabitHistory("2024-07-10", "2024-07-10");
+  assert.deepEqual(habits.map((h) => [h.habitId, h.completed]), [[daily.id, false]]);
 }
 
 // The same thing without a plane: at 4:30 AM the day start is moved from 4:00 to 6:00

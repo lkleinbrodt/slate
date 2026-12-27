@@ -115,7 +115,38 @@ function finalizeDay(tx: Tx, day: string) {
       .run();
   }
 
-  // 4) Carry over unfinished tasks to the next day. Their time slot was for this
+  // 4) Check-offs recorded the first time but undone since: drop them. (The loops above
+  // miss these when the habit or task no longer belongs to the day at all.)
+  for (const row of tx.select().from(habitHistory).where(eq(habitHistory.date, day)).all()) {
+    const habit = allHabits.find((h) => h.id === row.habitId);
+    if (!row.completed || habit?.kind !== "build" || completedIds.has(row.habitId)) continue;
+    if (row.due) {
+      tx.update(habitHistory).set({ completed: false }).where(eq(habitHistory.id, row.id)).run();
+    } else {
+      tx.delete(habitHistory).where(eq(habitHistory.id, row.id)).run();
+    }
+  }
+  const undoneTasks = tx
+    .select({ id: taskHistory.id, planned: taskHistory.planned })
+    .from(taskHistory)
+    .innerJoin(tasks, eq(taskHistory.taskId, tasks.id))
+    .where(
+      and(
+        eq(taskHistory.date, day),
+        eq(taskHistory.completed, true),
+        sql`${tasks.completedDate} IS NOT ${day}`
+      )
+    )
+    .all();
+  for (const row of undoneTasks) {
+    if (row.planned) {
+      tx.update(taskHistory).set({ completed: false }).where(eq(taskHistory.id, row.id)).run();
+    } else {
+      tx.delete(taskHistory).where(eq(taskHistory.id, row.id)).run();
+    }
+  }
+
+  // 5) Carry over unfinished tasks to the next day. Their time slot was for this
   // day, so it goes (the calendar sync then removes the event).
   tx.update(tasks)
     .set({ scheduledFor: addDays(day, 1), startTime: null })
