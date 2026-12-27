@@ -141,7 +141,10 @@ async function testBurstOfEditsIsOnePush() {
     const stop = startMirrorSync();
     try {
       await useAppStore.getState().createHabit({ title: "Read" });
-      for (const title of ["a", "b", "c"]) await useAppStore.getState().createTask({ title });
+      for (const title of ["a", "b", "c"]) {
+        await useAppStore.getState().createTask({ title });
+        await new Promise((r) => setTimeout(r, 30)); // tapped one after the other
+      }
       useAppStore.getState().toggleHabit(useAppStore.getState().activeHabits[0].id);
       const deadline = Date.now() + 8000;
       while (!server.pushes.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
