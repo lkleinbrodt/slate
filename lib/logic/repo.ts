@@ -161,8 +161,19 @@ export const completeTask = async (id: string, date: string) => {
 export const undoCompleteTask = async (id: string) => {
   db.transaction((tx) => {
     const task = tx.select().from(tasks).where(eq(tasks.id, id)).get();
-    // Drop the spawned instance unless it has already been touched
+    // Drop the spawned instance unless it's already done. One with an event in Calendar
+    // is archived instead, so the calendar sync still knows which event to remove.
     if (task?.nextTaskId) {
+      tx.update(tasks)
+        .set({ status: "archived", updatedAt: nowISO() })
+        .where(
+          and(
+            eq(tasks.id, task.nextTaskId),
+            eq(tasks.status, "open"),
+            sql`calendar_event_id IS NOT NULL`
+          )
+        )
+        .run();
       tx.delete(tasks)
         .where(and(eq(tasks.id, task.nextTaskId), eq(tasks.status, "open")))
         .run();

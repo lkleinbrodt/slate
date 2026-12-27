@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "generatedAt": "2024-07-03T18:30:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "dayStart": "04:00",
+  "today": "2024-07-03",
+  "tasks": [
+    {
+      "id": "mom",
+      "title": "Call mom",
+      "notes": null,
+      "status": "open",
+      "doDate": "2024-07-03",
+      "startTime": null,
+      "durationMin": null,
+      "dueDate": null,
+      "repeat": null,
+      "waitingOn": null,
+      "completedDate": null
+    },
+    {
+      "id": "taxes",
+      "title": "File taxes",
+      "notes": null,
+      "status": "open",
+      "doDate": null,
+      "startTime": null,
+      "durationMin": null,
+      "dueDate": "2024-07-08",
+      "repeat": null,
+      "waitingOn": "Call mom",
+      "completedDate": null
+    },
+    {
+      "id": "paint",
+      "title": "Paint café 🎨",
+      "notes": "north wall",
+      "status": "open",
+      "doDate": null,
+      "startTime": null,
+      "durationMin": null,
+      "dueDate": null,
+      "repeat": null,
+      "waitingOn": null,
+      "completedDate": null
+    },
+    {
+      "id": "dentist",
+      "title": "Dentist",
+      "notes": null,
+      "status": "open",
+      "doDate": "2024-07-03",
+      "startTime": "15:00",
+      "durationMin": 45,
+      "dueDate": null,
+      "repeat": null,
+      "waitingOn": null,
+      "completedDate": null
+    },
+    {
+      "id": "spawned",
+      "title": "Water plants",
+      "notes": null,
+      "status": "open",
+      "doDate": "2024-07-05",
+      "startTime": null,
+      "durationMin": null,
+      "dueDate": "2024-07-05",
+      "repeat": "Every other day",
+      "waitingOn": null,
+      "completedDate": null
+    },
+    {
+      "id": "water",
+      "title": "Water plants",
+      "notes": null,
+      "status": "done",
+      "doDate": "2024-07-03",
+      "startTime": null,
+      "durationMin": null,
+      "dueDate": "2024-07-03",
+      "repeat": "Every other day",
+      "waitingOn": null,
+      "completedDate": "2024-07-03"
+    }
+  ],
+  "habits": [
+    {
+      "id": "read",
+      "title": "Read",
+      "notes": null,
+      "kind": "build",
+      "days": "Every day",
+      "dueToday": true,
+      "metToday": false,
+      "streak": 2,
+      "recent": [
+        {
+          "date": "2024-07-01",
+          "due": true,
+          "met": true
+        },
+        {
+          "date": "2024-07-02",
+          "due": true,
+          "met": true
+        }
+      ]
+    },
+    {
+      "id": "soda",
+      "title": "No soda",
+      "notes": null,
+      "kind": "avoid",
+      "days": "Every day",
+      "dueToday": true,
+      "metToday": true,
+      "streak": 2,
+      "recent": [
+        {
+          "date": "2024-07-01",
+          "due": true,
+          "met": true
+        },
+        {
+          "date": "2024-07-02",
+          "due": true,
+          "met": false
+        }
+      ]
+    },
+    {
+      "id": "gym",
+      "title": "Gym",
+      "notes": null,
+      "kind": "build",
+      "days": "Mon/Wed/Fri",
+      "dueToday": true,
+      "metToday": false,
+      "streak": 1,
+      "recent": [
+        {
+          "date": "2024-07-01",
+          "due": true,
+          "met": true
+        }
+      ]
+    }
+  ]
+}
