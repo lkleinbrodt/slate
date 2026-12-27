@@ -132,6 +132,14 @@ function dueForRepeat(
   return repeatRule && !dueDate && scheduledFor ? scheduledFor : dueDate;
 }
 
+// Undoing a repeating task also takes back the next one it spawned; if that one already
+// had a time, its block in Calendar goes too.
+async function undoCompletion(taskId: string) {
+  const nextTaskId = (await repo.getTask(taskId))?.nextTaskId;
+  await repo.undoCompleteTask(taskId);
+  if (nextTaskId) syncTaskSoon(nextTaskId);
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   isInitialized: false,
   todayTasks: [],
@@ -308,7 +316,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   undoCompleteTask: async (taskId) => {
-    await repo.undoCompleteTask(taskId);
+    await undoCompletion(taskId);
     await get().refreshData();
     syncTaskSoon(taskId);
   },
@@ -334,7 +342,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // 3. PERSIST: Fire and forget DB update, then resync (Slate list, timestamps)
     const promise = willBeDone
       ? repo.completeTask(taskId, get().getTodayDate())
-      : repo.undoCompleteTask(taskId);
+      : undoCompletion(taskId);
 
     promise
       .then(() => {

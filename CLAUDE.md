@@ -13,14 +13,19 @@ for the next step. Code is under `lib/voice/`.
 `docs/claude.md`. The phone pushes a snapshot; the snapshot shape lives in
 `lib/logic/mirror.ts` and `server/slate_mcp/views.py`, so change both together.
 
-**Verification**: `npm test` covers logic. For UI-heavy changes, offer a simulator
+**Verification**: `npm test` covers logic (`tests/`) and what the screens show and save
+(`tests/ui/`, React Native Testing Library on the real stores and schema). Neither sees looks,
+gestures or animation: for UI-heavy changes, offer a simulator
 walkthrough (skill `simulator-check`, project-local).
 
 ## Commands (chewy)
 
 ```bash
 npm ci
-npm test               # logic tests, in-memory better-sqlite3 (no device needed)
+npm test               # everything below, in-memory better-sqlite3 (no device needed)
+npm run test:logic -- rollover   # logic only; the word picks the files to run
+npm run test:ui        # component tests (jest); the first run takes ~30 s to compile
+(cd server && uv run pytest)     # MCP server, against tests/fixtures (what the phone sends)
 npx tsc --noEmit && npm run lint
 npm run update -- "what changed"   # OTA to channel `production`
 ```
